@@ -1,0 +1,39 @@
+/* Flint Protocol — Brand Design Tokens (No-Black Institutional Palette) */
+@import url('https://fonts.googleapis.com/css2?family=Audiowide&family=Azeret+Mono:wght@400;500;600&family=Schibsted+Grotesk:wght@400;500;600;700&display=swap');
+
+:root {
+  /* Core Brand Palette */
+  --flint-royal-indigo: #312E81;
+  --flint-deep-orbit: #1E1B4B;
+  --flint-orbit-periwinkle: #6366F1;
+  --flint-coral-spark: #FB7185;
+  --flint-warm-apricot: #FDBA74;
+  --flint-porcelain-mist: #F7F8FC;
+  --flint-surface-white: #FFFFFF;
+  --flint-indigo-border: #E2E5F3;
+  --flint-slate-indigo: #5B6082;
+
+  /* Semantic Terminal Colors */
+  --flint-solvency: #0D9488;
+  --flint-warning: #F59E0B;
+  --flint-alert: #E11D48;
+
+  /* Signature Gradients */
+  --flint-gradient-spark: linear-gradient(135deg, #FB7185 0%, #FDBA74 100%);
+  --flint-gradient-orbit: linear-gradient(135deg, #312E81 0%, #6366F1 100%);
+
+  /* Typography */
+  --font-logo: 'Audiowide', sans-serif;
+  --font-sans: 'Schibsted Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'Azeret Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* Radii */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+}
+
+.flint-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}

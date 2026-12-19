@@ -1,0 +1,63 @@
+// Number formatting and parsing shared by the terminal, the landing page and the scripts.
+
+/** Every token in the demo uses 7 decimals (Stellar's native precision). */
+export const DECIMALS = 7;
+export const UNIT = 10_000_000n;
+
+export const toNumber = (v: bigint | string | number, decimals = DECIMALS) => Number(v) / 10 ** decimals;
+
+/** Parses what a person typed ("1.5") into smallest units. `null` when it is not a positive amount. */
+export function toUnits(input: string, decimals = DECIMALS): bigint | null {
+  const text = input.trim().replace(/,/g, "");
+  if (!/^\d*\.?\d*$/.test(text) || text === "" || text === ".") return null;
+  const [whole, frac = ""] = text.split(".");
+  if (frac.length > decimals) return null;
+  const units = BigInt(whole || "0") * 10n ** BigInt(decimals) + BigInt(frac.padEnd(decimals, "0") || "0");
+  return units > 0n ? units : null;
+}
+
+export const num = (n: number, dp = 2) =>
+  n.toLocaleString("en-US", { minimumFractionDigits: dp, maximumFractionDigits: dp });
+
+/** Up to `dp` decimals, without trailing zeros. */
+export const trim = (n: number, dp = 4) => n.toLocaleString("en-US", { maximumFractionDigits: dp });
+
+export const pct = (share: number, dp = 2) => `${num(share * 100, dp)}%`;
+
+export const shortAddress = (a: string) => (a.length > 12 ? `${a.slice(0, 4)}…${a.slice(-4)}` : a);
+
+export function duration(sec: number): string {
+  if (sec < 60) return `${Math.max(0, Math.round(sec))}s`;
+  if (sec < 3_600) return `${Math.floor(sec / 60)}m ${Math.round(sec % 60)}s`;
+  if (sec < 86_400) return `${Math.floor(sec / 3_600)}h ${Math.floor((sec % 3_600) / 60)}m`;
+  return `${Math.floor(sec / 86_400)}d ${Math.floor((sec % 86_400) / 3_600)}h`;
+}
+
+export const ago = (sec: number) => (sec < 5 ? "just now" : `${duration(sec)} ago`);
+
+/** 300 -> "5m", 604800 -> "7d". For axis ticks. */
+export function tickTime(sec: number): string {
+  if (sec === 0) return "0";
+  if (sec >= 86_400) return `${trim(sec / 86_400, 1)}d`;
+  if (sec >= 3_600) return `${trim(sec / 3_600, 1)}h`;
+  if (sec >= 60) return `${trim(sec / 60, 1)}m`;
+  return `${Math.round(sec)}s`;
+}
+
+// Self-check: `node apps/web/src/lib/format.ts`
+if (typeof window === "undefined" && process.argv?.[1] && import.meta.url === `file://${process.argv[1]}`) {
+  const eq = (a: unknown, b: unknown) => {
+    if (a !== b) throw new Error(`expected ${b}, got ${a}`);
+  };
+  eq(toUnits("1.5"), 15_000_000n);
+  eq(toUnits("0.0000001"), 1n);
+  eq(toUnits("1,000"), 10_000_000_000n);
+  eq(toUnits("0.00000001"), null); // more precision than the token has
+  eq(toUnits("0"), null);
+  eq(toUnits("-1"), null);
+  eq(toUnits("1e3"), null);
+  eq(toUnits(""), null);
+  eq(toNumber(245_000_000n), 24.5);
+  eq(duration(3_725), "1h 2m");
+  console.log("format ok");
+}

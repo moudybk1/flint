@@ -1,0 +1,28 @@
+{
+  "name": "flint-protocol",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "demo": "node apps/web/node_modules/next/dist/bin/next dev apps/web --turbopack",
+    "dev": "node apps/web/node_modules/next/dist/bin/next dev apps/web --turbopack",
+    "build": "node apps/web/node_modules/next/dist/bin/next build apps/web",
+    "start": "node apps/web/node_modules/next/dist/bin/next start apps/web",
+    "typecheck": "tsc -p apps/web --noEmit",
+    "verify:testnet": "node scripts/verify-testnet.ts",
+    "indexer": "node scripts/indexer-worker.ts",
+    "contracts:build": "stellar contract build",
+    "contracts:test": "cargo test --workspace",
+    "deploy:testnet": "./scripts/deploy-testnet.sh"
+  },
+  "devDependencies": {
+    "@stellar/stellar-sdk": "17.5.0",
+    "@types/node": "22.20.8",
+    "typescript": "5.9.3"
+  }
+}

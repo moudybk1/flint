@@ -1,0 +1,731 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-18T20:38:31.338Z",
+  "title": "Design System: Flint Protocol",
+  "extensions": {
+    "colorMeta": {
+      "royal": {
+        "role": "secondary",
+        "displayName": "Royal Indigo",
+        "canonical": "#312e81",
+        "tonalRamp": [
+          "oklch(20.0% 0.099 278.7)",
+          "oklch(31.0% 0.135 278.7)",
+          "oklch(42.0% 0.135 278.7)",
+          "oklch(53.0% 0.135 278.7)",
+          "oklch(64.0% 0.135 278.7)",
+          "oklch(75.0% 0.120 278.7)",
+          "oklch(86.0% 0.072 278.7)",
+          "oklch(95.0% 0.026 278.7)"
+        ]
+      },
+      "orbit": {
+        "role": "neutral",
+        "displayName": "Deep Orbit",
+        "canonical": "#1e1b4b",
+        "tonalRamp": [
+          "oklch(20.0% 0.063 281.3)",
+          "oklch(31.0% 0.086 281.3)",
+          "oklch(42.0% 0.086 281.3)",
+          "oklch(53.0% 0.086 281.3)",
+          "oklch(64.0% 0.086 281.3)",
+          "oklch(75.0% 0.076 281.3)",
+          "oklch(86.0% 0.046 281.3)",
+          "oklch(95.0% 0.017 281.3)"
+        ]
+      },
+      "peri": {
+        "role": "secondary",
+        "displayName": "Orbit Periwinkle",
+        "canonical": "#6366f1",
+        "tonalRamp": [
+          "oklch(20.0% 0.150 277.1)",
+          "oklch(31.0% 0.204 277.1)",
+          "oklch(42.0% 0.204 277.1)",
+          "oklch(53.0% 0.204 277.1)",
+          "oklch(64.0% 0.204 277.1)",
+          "oklch(75.0% 0.180 277.1)",
+          "oklch(86.0% 0.109 277.1)",
+          "oklch(95.0% 0.040 277.1)"
+        ]
+      },
+      "coral": {
+        "role": "primary",
+        "displayName": "Coral Spark",
+        "canonical": "#fb7185",
+        "tonalRamp": [
+          "oklch(20.0% 0.124 13.4)",
+          "oklch(31.0% 0.169 13.4)",
+          "oklch(42.0% 0.169 13.4)",
+          "oklch(53.0% 0.169 13.4)",
+          "oklch(64.0% 0.169 13.4)",
+          "oklch(75.0% 0.149 13.4)",
+          "oklch(86.0% 0.090 13.4)",
+          "oklch(95.0% 0.033 13.4)"
+        ]
+      },
+      "apricot": {
+        "role": "primary",
+        "displayName": "Warm Apricot",
+        "canonical": "#fdba74",
+        "tonalRamp": [
+          "oklch(20.0% 0.086 66.3)",
+          "oklch(31.0% 0.117 66.3)",
+          "oklch(42.0% 0.117 66.3)",
+          "oklch(53.0% 0.117 66.3)",
+          "oklch(64.0% 0.117 66.3)",
+          "oklch(75.0% 0.103 66.3)",
+          "oklch(86.0% 0.062 66.3)",
+          "oklch(95.0% 0.023 66.3)"
+        ]
+      },
+      "mist": {
+        "role": "neutral",
+        "displayName": "Porcelain Mist",
+        "canonical": "#f7f8fc",
+        "tonalRamp": [
+          "oklch(20.0% 0.004 275.0)",
+          "oklch(31.0% 0.005 275.0)",
+          "oklch(42.0% 0.005 275.0)",
+          "oklch(53.0% 0.005 275.0)",
+          "oklch(64.0% 0.005 275.0)",
+          "oklch(75.0% 0.005 275.0)",
+          "oklch(86.0% 0.003 275.0)",
+          "oklch(95.0% 0.001 0)"
+        ]
+      },
+      "white": {
+        "role": "neutral",
+        "displayName": "White",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(20.0% 0.000 0)",
+          "oklch(31.0% 0.000 0)",
+          "oklch(42.0% 0.000 0)",
+          "oklch(53.0% 0.000 0)",
+          "oklch(64.0% 0.000 0)",
+          "oklch(75.0% 0.000 0)",
+          "oklch(86.0% 0.000 0)",
+          "oklch(95.0% 0.000 0)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Line",
+        "canonical": "#e2e5f3",
+        "tonalRamp": [
+          "oklch(20.0% 0.014 276.3)",
+          "oklch(31.0% 0.019 276.3)",
+          "oklch(42.0% 0.019 276.3)",
+          "oklch(53.0% 0.019 276.3)",
+          "oklch(64.0% 0.019 276.3)",
+          "oklch(75.0% 0.017 276.3)",
+          "oklch(86.0% 0.010 276.3)",
+          "oklch(95.0% 0.004 276.3)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted",
+        "canonical": "#5b6082",
+        "tonalRamp": [
+          "oklch(20.0% 0.040 277.7)",
+          "oklch(31.0% 0.055 277.7)",
+          "oklch(42.0% 0.055 277.7)",
+          "oklch(53.0% 0.055 277.7)",
+          "oklch(64.0% 0.055 277.7)",
+          "oklch(75.0% 0.048 277.7)",
+          "oklch(86.0% 0.029 277.7)",
+          "oklch(95.0% 0.011 277.7)"
+        ]
+      },
+      "ice": {
+        "role": "neutral",
+        "displayName": "Ice",
+        "canonical": "#c7d2fe",
+        "tonalRamp": [
+          "oklch(20.0% 0.046 274.0)",
+          "oklch(31.0% 0.062 274.0)",
+          "oklch(42.0% 0.062 274.0)",
+          "oklch(53.0% 0.062 274.0)",
+          "oklch(64.0% 0.062 274.0)",
+          "oklch(75.0% 0.055 274.0)",
+          "oklch(86.0% 0.033 274.0)",
+          "oklch(95.0% 0.012 274.0)"
+        ]
+      },
+      "haze": {
+        "role": "neutral",
+        "displayName": "Haze",
+        "canonical": "#a5b4fc",
+        "tonalRamp": [
+          "oklch(20.0% 0.077 274.7)",
+          "oklch(31.0% 0.104 274.7)",
+          "oklch(42.0% 0.104 274.7)",
+          "oklch(53.0% 0.104 274.7)",
+          "oklch(64.0% 0.104 274.7)",
+          "oklch(75.0% 0.092 274.7)",
+          "oklch(86.0% 0.055 274.7)",
+          "oklch(95.0% 0.020 274.7)"
+        ]
+      },
+      "orbit-line": {
+        "role": "neutral",
+        "displayName": "Orbit line",
+        "canonical": "#37347a",
+        "tonalRamp": [
+          "oklch(20.0% 0.085 281.0)",
+          "oklch(31.0% 0.116 281.0)",
+          "oklch(42.0% 0.116 281.0)",
+          "oklch(53.0% 0.116 281.0)",
+          "oklch(64.0% 0.116 281.0)",
+          "oklch(75.0% 0.102 281.0)",
+          "oklch(86.0% 0.062 281.0)",
+          "oklch(95.0% 0.023 281.0)"
+        ]
+      },
+      "ok": {
+        "role": "tertiary",
+        "displayName": "Solvency Teal",
+        "canonical": "#0d9488",
+        "tonalRamp": [
+          "oklch(20.0% 0.076 184.7)",
+          "oklch(31.0% 0.104 184.7)",
+          "oklch(42.0% 0.104 184.7)",
+          "oklch(53.0% 0.104 184.7)",
+          "oklch(64.0% 0.104 184.7)",
+          "oklch(75.0% 0.092 184.7)",
+          "oklch(86.0% 0.055 184.7)",
+          "oklch(95.0% 0.020 184.7)"
+        ]
+      },
+      "ok-ink": {
+        "role": "tertiary",
+        "displayName": "Solvency Teal Ink",
+        "canonical": "#0f766e",
+        "tonalRamp": [
+          "oklch(20.0% 0.063 186.4)",
+          "oklch(31.0% 0.086 186.4)",
+          "oklch(42.0% 0.086 186.4)",
+          "oklch(53.0% 0.086 186.4)",
+          "oklch(64.0% 0.086 186.4)",
+          "oklch(75.0% 0.076 186.4)",
+          "oklch(86.0% 0.046 186.4)",
+          "oklch(95.0% 0.017 186.4)"
+        ]
+      },
+      "warn": {
+        "role": "tertiary",
+        "displayName": "Oracle Amber",
+        "canonical": "#f59e0b",
+        "tonalRamp": [
+          "oklch(20.0% 0.121 70.1)",
+          "oklch(31.0% 0.165 70.1)",
+          "oklch(42.0% 0.165 70.1)",
+          "oklch(53.0% 0.165 70.1)",
+          "oklch(64.0% 0.165 70.1)",
+          "oklch(75.0% 0.146 70.1)",
+          "oklch(86.0% 0.088 70.1)",
+          "oklch(95.0% 0.032 70.1)"
+        ]
+      },
+      "warn-ink": {
+        "role": "tertiary",
+        "displayName": "Oracle Amber Ink",
+        "canonical": "#92400e",
+        "tonalRamp": [
+          "oklch(20.0% 0.092 46.2)",
+          "oklch(31.0% 0.125 46.2)",
+          "oklch(42.0% 0.125 46.2)",
+          "oklch(53.0% 0.125 46.2)",
+          "oklch(64.0% 0.125 46.2)",
+          "oklch(75.0% 0.110 46.2)",
+          "oklch(86.0% 0.066 46.2)",
+          "oklch(95.0% 0.024 46.2)"
+        ]
+      },
+      "alert": {
+        "role": "tertiary",
+        "displayName": "Clawback Crimson",
+        "canonical": "#e11d48",
+        "tonalRamp": [
+          "oklch(20.0% 0.163 17.6)",
+          "oklch(31.0% 0.222 17.6)",
+          "oklch(42.0% 0.222 17.6)",
+          "oklch(53.0% 0.222 17.6)",
+          "oklch(64.0% 0.222 17.6)",
+          "oklch(75.0% 0.196 17.6)",
+          "oklch(86.0% 0.118 17.6)",
+          "oklch(95.0% 0.043 17.6)"
+        ]
+      },
+      "chart-live": {
+        "role": "primary",
+        "displayName": "Chart Live Claim",
+        "canonical": "#F4657C",
+        "tonalRamp": [
+          "oklch(20.0% 0.129 13.2)",
+          "oklch(31.0% 0.176 13.2)",
+          "oklch(42.0% 0.176 13.2)",
+          "oklch(53.0% 0.176 13.2)",
+          "oklch(64.0% 0.176 13.2)",
+          "oklch(75.0% 0.156 13.2)",
+          "oklch(86.0% 0.094 13.2)",
+          "oklch(95.0% 0.034 13.2)"
+        ]
+      },
+      "chart-unlocked": {
+        "role": "secondary",
+        "displayName": "Chart Unlocked",
+        "canonical": "#818CF8",
+        "tonalRamp": [
+          "oklch(20.0% 0.116 276.9)",
+          "oklch(31.0% 0.158 276.9)",
+          "oklch(42.0% 0.158 276.9)",
+          "oklch(53.0% 0.158 276.9)",
+          "oklch(64.0% 0.158 276.9)",
+          "oklch(75.0% 0.140 276.9)",
+          "oklch(86.0% 0.084 276.9)",
+          "oklch(95.0% 0.031 276.9)"
+        ]
+      },
+      "chart-grid": {
+        "role": "neutral",
+        "displayName": "Chart Grid",
+        "canonical": "#2E2B6E",
+        "tonalRamp": [
+          "oklch(20.0% 0.083 280.4)",
+          "oklch(31.0% 0.113 280.4)",
+          "oklch(42.0% 0.113 280.4)",
+          "oklch(53.0% 0.113 280.4)",
+          "oklch(64.0% 0.113 280.4)",
+          "oklch(75.0% 0.100 280.4)",
+          "oklch(86.0% 0.060 280.4)",
+          "oklch(95.0% 0.022 280.4)"
+        ]
+      },
+      "chart-strong": {
+        "role": "neutral",
+        "displayName": "Chart Strong",
+        "canonical": "#E0E7FF",
+        "tonalRamp": [
+          "oklch(20.0% 0.025 272.8)",
+          "oklch(31.0% 0.033 272.8)",
+          "oklch(42.0% 0.033 272.8)",
+          "oklch(53.0% 0.033 272.8)",
+          "oklch(64.0% 0.033 272.8)",
+          "oklch(75.0% 0.030 272.8)",
+          "oklch(86.0% 0.018 272.8)",
+          "oklch(95.0% 0.007 272.8)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Landing hero headline only."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Landing section headings (constant H2)."
+      },
+      "statement": {
+        "displayName": "Statement",
+        "purpose": "The one large paragraph of the statement section."
+      },
+      "subhead": {
+        "displayName": "Subhead",
+        "purpose": "What replaces each refused term in the guarantees list."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Mechanism step headings and the footer line."
+      },
+      "figure": {
+        "displayName": "Figure",
+        "purpose": "Proof card figures, set in the text face."
+      },
+      "figure-sm": {
+        "displayName": "Figure small",
+        "purpose": "Mechanism stats, set in the text face."
+      },
+      "body-lg": {
+        "displayName": "Body large",
+        "purpose": "Landing lead copy (17px)."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Terminal tables and default UI text (14px)."
+      },
+      "body-sm": {
+        "displayName": "Body small",
+        "purpose": "Terminal secondary text, notices, hints; landing notes (13px)."
+      },
+      "label": {
+        "displayName": "Label caps",
+        "purpose": "Utility label-caps: terminal tabs, panel titles, table heads."
+      },
+      "label-landing": {
+        "displayName": "Landing label",
+        "purpose": "Constant LABEL: landing chips, section labels, annotation labels."
+      },
+      "num": {
+        "displayName": "Numeral",
+        "purpose": "Small and tabular figures. Azeret Mono, tabular, slashed zero."
+      }
+    },
+    "shadows": [
+      {
+        "name": "shadow-lift",
+        "value": "0 2px 4px rgb(30 27 75 / 0.06), 0 18px 40px -18px rgb(30 27 75 / 0.28)",
+        "purpose": "Wallet menu, toasts, chart tooltips, the focused skip link."
+      },
+      {
+        "name": "field-focus",
+        "value": "0 0 0 2px rgb(99 102 241 / 0.2)",
+        "purpose": "Focus ring on a field, with a periwinkle border."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-expo",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "The one easing token: entrances, toasts, chip arrows, FAQ rows."
+      },
+      {
+        "name": "enter",
+        "value": "fade-up 0.5s var(--ease-expo) both; delay calc(var(--i, 0) * 22ms + 30ms)",
+        "purpose": "CSS first-viewport entrance (12px rise and fade). --i is capped at 20, landing at 970ms."
+      },
+      {
+        "name": "enter-rise",
+        "value": "rise 0.8s var(--ease-expo) both; delay calc(var(--i, 0) * 70ms + 20ms)",
+        "purpose": "CSS headline lines rising 108% from a clipped baseline."
+      },
+      {
+        "name": "march",
+        "value": "stroke-dashoffset to -32; 14s linear infinite",
+        "purpose": "Dots of the line-art glyphs travel along their paths."
+      },
+      {
+        "name": "spin-slow",
+        "value": "rotate 360deg; 90s linear infinite",
+        "purpose": "The orbits in the interlude drawing."
+      },
+      {
+        "name": "pulse-dot",
+        "value": "2.4s ease-out infinite",
+        "purpose": "The apricot network dot."
+      },
+      {
+        "name": "toast-in",
+        "value": "320ms var(--ease-expo) (wallet menu 220ms)",
+        "purpose": "Toasts and the wallet menu: 8px rise, 0.98 scale, 4px blur."
+      },
+      {
+        "name": "shimmer",
+        "value": "1.4s linear infinite",
+        "purpose": "Skeleton bars."
+      },
+      {
+        "name": "faq-open",
+        "value": "block-size 0.5s var(--ease-expo), under @supports (interpolate-size: allow-keywords)",
+        "purpose": "FAQ rows grow to their content; elsewhere they open at once."
+      },
+      {
+        "name": "control-transition",
+        "value": "150ms",
+        "purpose": "Terminal buttons, tabs, table rows: colour, border, shadow, filter."
+      },
+      {
+        "name": "landing-hover",
+        "value": "200ms colour; 500ms var(--ease-expo) chip arrow swap",
+        "purpose": "Landing hover states."
+      },
+      {
+        "name": "tone-flip",
+        "value": "logo opacity 300ms; chips 200ms colour",
+        "purpose": "Header ink follows the last data-tone marker to reach the top 36px."
+      },
+      {
+        "name": "split-heading",
+        "value": "GSAP SplitText lines, masked, yPercent 108, 1s expo.out, stagger 0.09s, start top 92%, once",
+        "purpose": "Landing headings marked data-split."
+      },
+      {
+        "name": "reveal",
+        "value": "GSAP fromTo opacity 0, y 20 to rest; 0.8s expo.out, delay 0.1s, stagger 0.08s; ScrollTrigger.batch start top bottom, once",
+        "purpose": "Landing [data-reveal] blocks."
+      },
+      {
+        "name": "guide-draw",
+        "value": "clip-path inset from the bottom; 1.8s expo.out, stagger 0.12s, start top 85%, once",
+        "purpose": "Column guides drawn downwards as a section arrives."
+      },
+      {
+        "name": "statement-words",
+        "value": "SplitText words, opacity 0.3 to 1, stagger 0.1, scrub 0.5, top 80% to top 24%",
+        "purpose": "The statement paragraph is read in by scroll."
+      },
+      {
+        "name": "wordmark-rise",
+        "value": "yPercent 45 to 0, scrub 0.6, top bottom to bottom bottom",
+        "purpose": "The footer wordmark."
+      },
+      {
+        "name": "hero-leave",
+        "value": "orb share x (1 - progress)^1.6; at 1024px and wider: copy yPercent -14 and fade, foot y -28 and fade, stage yPercent 9, all scrubbed",
+        "purpose": "The hero leaves by decaying; the parallax is desktop only."
+      },
+      {
+        "name": "draw-with-scroll",
+        "value": "timeline progress follows scroll forward only; catch-up 0.6s power2.out",
+        "purpose": "Decay curves are drawn and stay drawn."
+      },
+      {
+        "name": "marker-walk",
+        "value": "2.6s power2.inOut, once, cancelled on first touch",
+        "purpose": "The chart marker walks the first half-life on its own."
+      },
+      {
+        "name": "strike",
+        "value": "scaleX 0 to 1, scrub 0.4, top 76% to top 54%; inactive rows opacity 0.4 over 500ms",
+        "purpose": "The coral strike through each refused term."
+      },
+      {
+        "name": "smooth-scroll",
+        "value": "Lenis lerp 0.11, anchors on",
+        "purpose": "Landing only; not created under reduced motion."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "no GSAP or Lenis built; CSS animations 0.001ms, one iteration; live figures step every 1000ms; the orb is a still picture",
+        "purpose": "prefers-reduced-motion: reduce."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      },
+      {
+        "name": "terminal-max",
+        "value": "1680px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Spark Button",
+      "kind": "button",
+      "refersTo": "button-spark",
+      "description": "The primary action of a view and each guided-demo step. Deep Orbit text on the spark gradient.",
+      "html": "<button class=\"ds-btn-spark\">Reclaim now</button>",
+      "css": ".ds-btn-spark { font-family: var(--font-sans); display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; height: 40px; padding: 0 16px; font-size: 14px; font-weight: 600; border-radius: var(--radius-sm); border: 0; cursor: pointer; transition: background-color 150ms, border-color 150ms, color 150ms, box-shadow 150ms, filter 150ms; background-image: linear-gradient(135deg, var(--color-coral) 0%, var(--color-apricot) 100%); color: var(--color-orbit); } .ds-btn-spark:hover { filter: brightness(1.05); } .ds-btn-spark:active { filter: brightness(0.95); } .ds-btn-spark:focus-visible { outline: 2px solid var(--color-peri); outline-offset: 2px; }"
+    },
+    {
+      "name": "Solid Button",
+      "kind": "button",
+      "refersTo": "button-solid",
+      "description": "The default button: Royal Indigo, darkening to Deep Orbit on hover.",
+      "html": "<button class=\"ds-btn-solid\">Write an option</button>",
+      "css": ".ds-btn-solid { font-family: var(--font-sans); display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; height: 40px; padding: 0 16px; font-size: 14px; font-weight: 600; border-radius: var(--radius-sm); border: 0; cursor: pointer; transition: background-color 150ms, border-color 150ms, color 150ms, box-shadow 150ms, filter 150ms; background: var(--color-royal); color: #fff; } .ds-btn-solid:hover { background: var(--color-orbit); } .ds-btn-solid:focus-visible { outline: 2px solid var(--color-peri); outline-offset: 2px; }"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Secondary action on white: hairline border that turns periwinkle on hover.",
+      "html": "<button class=\"ds-btn-outline\">Cancel ask</button>",
+      "css": ".ds-btn-outline { font-family: var(--font-sans); display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; height: 40px; padding: 0 16px; font-size: 14px; font-weight: 600; border-radius: var(--radius-sm); border: 0; cursor: pointer; transition: background-color 150ms, border-color 150ms, color 150ms, box-shadow 150ms, filter 150ms; background: #fff; color: var(--color-orbit); border: 1px solid var(--color-line); } .ds-btn-outline:hover { border-color: var(--color-peri); background: var(--color-mist); } .ds-btn-outline:focus-visible { outline: 2px solid var(--color-peri); outline-offset: 2px; }"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Lowest-emphasis action: Royal Indigo text with an 8% indigo hover fill.",
+      "html": "<button class=\"ds-btn-ghost\">Feed details</button>",
+      "css": ".ds-btn-ghost { font-family: var(--font-sans); display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; height: 40px; padding: 0 16px; font-size: 14px; font-weight: 600; border-radius: var(--radius-sm); border: 0; cursor: pointer; transition: background-color 150ms, border-color 150ms, color 150ms, box-shadow 150ms, filter 150ms; background: transparent; color: var(--color-royal); } .ds-btn-ghost:hover { background: rgb(49 46 129 / 0.08); } .ds-btn-ghost:focus-visible { outline: 2px solid var(--color-peri); outline-offset: 2px; }"
+    },
+    {
+      "name": "Action Chip",
+      "kind": "button",
+      "refersTo": "chip-solid-dark",
+      "description": "The landing page's action: a caps label box and an arrow square with a 1px gap. Solid with a coral arrow square for the primary action, ghost otherwise. Shown on Deep Orbit.",
+      "html": "<div class=\"ds-action-stage\"><a class=\"ds-action ds-action-solid\" href=\"#\"><span class=\"ds-action-label\">Launch the terminal</span><span class=\"ds-action-arrow\"><svg viewBox=\"0 0 16 16\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 8h10M9 4l4 4-4 4\"/></svg><svg viewBox=\"0 0 16 16\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 8h10M9 4l4 4-4 4\"/></svg></span></a><a class=\"ds-action\" href=\"#\"><span class=\"ds-action-label\">Open the book</span><span class=\"ds-action-arrow\"><svg viewBox=\"0 0 16 16\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 8h10M9 4l4 4-4 4\"/></svg><svg viewBox=\"0 0 16 16\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 8h10M9 4l4 4-4 4\"/></svg></span></a></div>",
+      "css": ".ds-action-stage { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 24px; background: var(--color-orbit); } .ds-action { font-family: var(--font-sans); display: inline-flex; gap: 1px; color: #fff; text-decoration: none; } .ds-action-label { font-size: 11px; line-height: 1; font-weight: 500; letter-spacing: 0.09em; text-transform: uppercase; display: inline-flex; align-items: center; height: 32px; padding: 0 10px; white-space: nowrap; background: rgb(255 255 255 / 0.1); backdrop-filter: blur(12px); transition: background-color 200ms, color 200ms; } .ds-action-arrow { position: relative; display: grid; place-items: center; width: 32px; height: 32px; overflow: hidden; background: rgb(255 255 255 / 0.1); backdrop-filter: blur(12px); transition: background-color 200ms; } .ds-action-arrow svg { transition: transform 500ms var(--ease-expo); } .ds-action-arrow svg + svg { position: absolute; transform: translateX(-28px); } .ds-action:hover .ds-action-label, .ds-action:hover .ds-action-arrow { background: rgb(255 255 255 / 0.2); } .ds-action:hover .ds-action-arrow svg:first-child { transform: translateX(28px); } .ds-action:hover .ds-action-arrow svg + svg { transform: none; } .ds-action-solid .ds-action-label { background: #fff; color: var(--color-orbit); } .ds-action-solid:hover .ds-action-label { background: var(--color-ice); } .ds-action-solid .ds-action-arrow { background: var(--color-coral); color: var(--color-orbit); } .ds-action-solid:hover .ds-action-arrow { background: var(--color-apricot); } .ds-action:focus-visible { outline: 2px solid var(--color-apricot); outline-offset: 2px; }"
+    },
+    {
+      "name": "Landing Nav Chips",
+      "kind": "nav",
+      "refersTo": "chip-ghost-dark",
+      "description": "The fixed header's row of ghost chips with 1px gaps, ending in the launch chip with its coral arrow square. Shown in the dark tone.",
+      "html": "<nav class=\"ds-chips\"><a class=\"ds-chip\" href=\"#\">Mechanism</a><a class=\"ds-chip\" href=\"#\">Guarantees</a><a class=\"ds-chip\" href=\"#\">Proof</a><a class=\"ds-chip\" href=\"#\">FAQ</a><a class=\"ds-chip-launch\" href=\"#\"><span class=\"ds-chip\">Launch terminal</span><span class=\"ds-chip-arrow\"><svg viewBox=\"0 0 16 16\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 8h10M9 4l4 4-4 4\"/></svg></span></a></nav>",
+      "css": ".ds-chips { font-family: var(--font-sans); display: flex; gap: 1px; padding: 12px 20px; background: var(--color-orbit); } .ds-chip { font-size: 11px; line-height: 1; font-weight: 500; letter-spacing: 0.09em; text-transform: uppercase; display: inline-flex; align-items: center; height: 26px; padding: 0 10px; white-space: nowrap; background: rgb(255 255 255 / 0.1); color: #fff; text-decoration: none; transition: background-color 200ms; } .ds-chip:hover, .ds-chip-launch:hover .ds-chip { background: rgb(255 255 255 / 0.2); } .ds-chip-launch { display: inline-flex; gap: 1px; text-decoration: none; } .ds-chip-arrow { display: grid; place-items: center; width: 26px; height: 26px; background: var(--color-coral); color: var(--color-orbit); transition: background-color 200ms; } .ds-chip-launch:hover .ds-chip-arrow { background: var(--color-apricot); } .ds-chips a:focus-visible { outline: 2px solid var(--color-apricot); outline-offset: 2px; }"
+    },
+    {
+      "name": "Section Label and Number Box",
+      "kind": "chip",
+      "refersTo": "number-box",
+      "description": "The 5px coral square marker over a caps label, and the numbered box used on mechanism steps and FAQ rows.",
+      "html": "<div class=\"ds-label-stage\"><div><i class=\"ds-marker\"></i><p class=\"ds-label\">Proof on Testnet</p></div><span class=\"ds-no\"><i></i>01</span></div>",
+      "css": ".ds-label-stage { font-family: var(--font-sans); display: flex; align-items: flex-start; justify-content: space-between; gap: 32px; max-width: 320px; padding: 20px; background: var(--color-mist); color: var(--color-orbit); } .ds-marker { display: block; width: 5px; height: 5px; background: var(--color-coral); } .ds-label { font-size: 11px; line-height: 1; font-weight: 500; letter-spacing: 0.09em; text-transform: uppercase; margin: 16px 0 0; } .ds-no { font-family: var(--font-mono); font-variant-numeric: tabular-nums slashed-zero; letter-spacing: -0.01em; display: inline-flex; align-items: center; gap: 6px; height: 18px; padding: 0 6px; font-size: 10px; background: rgb(30 27 75 / 0.08); } .ds-no i { width: 3px; height: 3px; background: currentColor; }"
+    },
+    {
+      "name": "Status Badge",
+      "kind": "chip",
+      "refersTo": "badge-neutral",
+      "description": "24px square-cornered box with a square marker and a label. State is always marker plus text; text uses the darker ink.",
+      "html": "<span class=\"ds-badge ds-badge-ok\"><i></i>Active</span> <span class=\"ds-badge ds-badge-warn\"><i></i>Feeds stale</span> <span class=\"ds-badge ds-badge-alert\"><i></i>Paused</span> <span class=\"ds-badge\"><i></i>Settlement only</span>",
+      "css": ".ds-badge { font-family: var(--font-sans); display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; white-space: nowrap; border: 1px solid var(--color-line); background: var(--color-mist); color: var(--color-muted); font-size: 12px; font-weight: 500; } .ds-badge i { width: 6px; height: 6px; background: rgb(91 96 130 / 0.6); } .ds-badge-ok { border-color: #bfe7e2; background: #e9f7f5; color: var(--color-ok-ink); } .ds-badge-ok i { background: var(--color-ok); } .ds-badge-warn { border-color: #f7d58a; background: #fef5d7; color: var(--color-warn-ink); } .ds-badge-warn i { background: var(--color-warn); } .ds-badge-alert { border-color: #fbb6c5; background: #ffe9ee; color: #be123c; } .ds-badge-alert i { background: var(--color-alert); }"
+    },
+    {
+      "name": "Numeric Field",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "Amount input: right-aligned Azeret Mono value with the unit in its own cell.",
+      "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">Collateral to lock</span><span class=\"ds-field-box\"><input inputmode=\"decimal\" placeholder=\"0.00\" value=\"1.0000000\"><span class=\"ds-field-unit\">tJQQQ</span></span><span class=\"ds-field-hint\">Locked in the series vault before the option exists.</span></label>",
+      "css": ".ds-field { font-family: var(--font-sans); display: block; max-width: 320px; color: var(--color-orbit); } .ds-field-label { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 500; } .ds-field-box { display: flex; align-items: center; height: 44px; background: #fff; border: 1px solid var(--color-line); border-radius: var(--radius-sm); transition: border-color 150ms, box-shadow 150ms; } .ds-field-box:focus-within { border-color: var(--color-peri); box-shadow: 0 0 0 2px rgb(99 102 241 / 0.2); } .ds-field input { font-family: var(--font-mono); font-variant-numeric: tabular-nums slashed-zero; letter-spacing: -0.01em; flex: 1; min-width: 0; height: 100%; padding: 0 12px; border: 0; outline: none; background: transparent; text-align: right; font-size: 15px; color: inherit; caret-color: var(--color-peri); } .ds-field input::placeholder { color: var(--color-muted); } .ds-field-unit { padding: 0 12px; border-left: 1px solid var(--color-line); font-size: 13px; font-weight: 500; color: var(--color-muted); } .ds-field-hint { display: block; margin-top: 6px; font-size: 12px; color: var(--color-muted); }"
+    },
+    {
+      "name": "Terminal Header",
+      "kind": "nav",
+      "refersTo": "terminal-tab-active",
+      "description": "Sticky Deep Orbit bar: four caps tabs with 1px gaps (active is solid white) and the pulsing network box.",
+      "html": "<nav class=\"ds-term\"><span class=\"ds-term-tabs\"><a class=\"ds-term-tab ds-term-on\" href=\"#\">Market</a><a class=\"ds-term-tab\" href=\"#\">Trade</a><a class=\"ds-term-tab\" href=\"#\">Portfolio</a><a class=\"ds-term-tab\" href=\"#\">Audit</a></span><span class=\"ds-term-net\"><i></i>Stellar Testnet</span></nav>",
+      "css": ".ds-term { font-family: var(--font-sans); display: flex; align-items: center; justify-content: space-between; gap: 20px; height: 56px; padding: 0 20px; background: var(--color-orbit); } .ds-term-tabs { display: flex; gap: 1px; } .ds-term-tab { font-size: 0.6875rem; line-height: 1; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; display: inline-flex; align-items: center; height: 32px; padding: 0 12px; background: rgb(255 255 255 / 0.1); color: #fff; text-decoration: none; transition: background-color 150ms, color 150ms; } .ds-term-tab:hover { background: rgb(255 255 255 / 0.2); } .ds-term-on, .ds-term-on:hover { background: #fff; color: var(--color-orbit); } .ds-term-net { font-size: 0.6875rem; line-height: 1; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; background: rgb(255 255 255 / 0.1); color: var(--color-ice); } .ds-term-net i { width: 6px; height: 6px; border-radius: 9999px; background: var(--color-apricot); animation: ds-pulse-dot 2.4s ease-out infinite; } @keyframes ds-pulse-dot { 0%, 100% { box-shadow: 0 0 0 0 rgb(253 186 116 / 0.55); } 60% { box-shadow: 0 0 0 7px rgb(253 186 116 / 0); } } .ds-term-tab:focus-visible { outline: 2px solid var(--color-apricot); outline-offset: 2px; }"
+    },
+    {
+      "name": "Panel",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "The terminal's container: white, hairline border, no radius and no shadow; a caps title with a coral square, then label and right-aligned numeral rows.",
+      "html": "<section class=\"ds-panel\"><header><h2><i></i>Option series</h2><p>The share still alive halves every half-life.</p></header><dl><div><dt>Half-life</dt><dd>5m</dd></div><div><dt>Still alive</dt><dd>48.2291<span>07%</span></dd></div><div><dt>Vault covers</dt><dd>100.00%</dd></div></dl></section>",
+      "css": ".ds-panel { font-family: var(--font-sans); max-width: 420px; background: #fff; color: var(--color-orbit); border: 1px solid var(--color-line); } .ds-panel header { padding: 14px 20px; border-bottom: 1px solid var(--color-line); } .ds-panel h2 { font-size: 0.6875rem; line-height: 1; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; display: flex; align-items: center; gap: 10px; margin: 0; } .ds-panel h2 i { width: 5px; height: 5px; background: var(--color-coral); } .ds-panel p { margin: 8px 0 0; font-size: 13px; line-height: 1.375; color: var(--color-muted); } .ds-panel dl { margin: 0; padding: 6px 20px; } .ds-panel dl div { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; padding: 10px 0; } .ds-panel dt { font-size: 13px; color: var(--color-muted); } .ds-panel dd { font-family: var(--font-mono); font-variant-numeric: tabular-nums slashed-zero; letter-spacing: -0.01em; margin: 0; text-align: right; font-size: 14px; } .ds-panel dd span { color: var(--color-muted); }"
+    },
+    {
+      "name": "Orb Tag",
+      "kind": "custom",
+      "refersTo": "tag",
+      "description": "A live figure tied to the decay orb: a dashed square bracket on the tracked point, a dashed leader, and a translucent box with a caps label over a mono numeral.",
+      "html": "<div class=\"ds-tag-stage\"><span class=\"ds-tag-bracket\"><i></i></span><span class=\"ds-tag-leader\"></span><div class=\"ds-tag\"><p>Still a live claim</p><b>48.2291<span>07%</span></b></div></div>",
+      "css": ".ds-tag-stage { font-family: var(--font-sans); position: relative; padding: 56px 24px 24px 120px; background: linear-gradient(180deg, #1e1b4b 0%, #312e81 100%); } .ds-tag-bracket { position: absolute; left: 28px; top: 20px; display: grid; place-items: center; width: 15px; height: 15px; border: 1px dashed rgb(255 255 255 / 0.62); } .ds-tag-bracket i { width: 5px; height: 5px; background: var(--color-coral); } .ds-tag-leader { position: absolute; left: 36px; top: 37px; width: 84px; height: 44px; border: 0 dashed rgb(255 255 255 / 0.62); border-left-width: 1px; border-bottom-width: 1px; } .ds-tag { display: inline-block; padding: 8px 10px; background: rgb(30 27 75 / 0.6); border: 1px solid rgb(255 255 255 / 0.15); backdrop-filter: blur(12px); } .ds-tag p { font-size: 11px; line-height: 1; font-weight: 500; letter-spacing: 0.09em; text-transform: uppercase; margin: 0; color: var(--color-haze); } .ds-tag b { font-family: var(--font-mono); font-variant-numeric: tabular-nums slashed-zero; letter-spacing: -0.01em; display: block; margin-top: 8px; font-size: 15px; line-height: 1; font-weight: 400; color: #fff; } .ds-tag b span { color: var(--color-haze); }"
+    },
+    {
+      "name": "Notice",
+      "kind": "custom",
+      "refersTo": "panel",
+      "description": "Inline advisory in a state tint; used for the oracle advisory and load failures.",
+      "html": "<div class=\"ds-notice\" role=\"status\"><svg viewBox=\"0 0 16 16\" width=\"16\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M8 2.5 14 13H2L8 2.5Z\"/><path d=\"M8 6.5v3M8 11.25v.01\"/></svg><div><b>tJQQQ reference price is stale right now</b><p>Reference prices are advisory. Settlement never reads an oracle.</p></div></div>",
+      "css": ".ds-notice { font-family: var(--font-sans); display: flex; align-items: flex-start; gap: 12px; max-width: 520px; padding: 12px 16px; border: 1px solid #f7d58a; border-radius: var(--radius-md); background: #fef5d7; color: var(--color-warn-ink); font-size: 13px; line-height: 1.625; } .ds-notice svg { flex-shrink: 0; margin-top: 2px; } .ds-notice b { font-weight: 600; } .ds-notice p { margin: 2px 0 0; color: rgb(30 27 75 / 0.8); }"
+    }
+  ],
+  "narrative": {
+    "overview": "One object, a body of collateral, is shown halving. The landing page (Persuade) stages it as a chrome instrument rendered in WebGL (the Flint emblem made solid: two orbit rings about a four-point spark) hanging right of the hero copy, with two legend tags carrying its live figures; the trading terminal (Operate) is the same instrument laid flat on porcelain, white hairline panels under a Deep Orbit bar. Both surfaces share the tokens in `src/app/globals.css` and the controls in `src/components/ui.tsx`. The landing page's layout language follows the SharpLink reference named in PRODUCT.md and is stated at the top of `src/components/landing.tsx`: margins that hug the edge, a three-column grid made visible by dotted guides, squared boxes, small caps labels, chip buttons with an arrow square, one machined object that returns down the page, and gradient surfaces that hand over to one another.\n\nThe system is indigo and porcelain with no black at all. Warmth is rationed: coral and the coral-to-apricot spark belong to the live claim, the primary action and the 5px square markers; periwinkle belongs to collateral that has unlocked; teal, amber and crimson appear only as state with a text label beside them. Type is Schibsted Grotesk, set light and large for landing headlines, and Azeret Mono, tabular, for small and tabular figures. Density differs by surface on purpose: the landing page reads at 13 to 17px under headlines up to 5.5rem, the terminal works at 13, 14 and 15px.\n\nMotion follows the rule in the landing source: first-paint entrances are CSS; everything tied to scroll is GSAP and exists only when the visitor has not asked for reduced motion. Live figures repaint every frame without re-rendering React.",
+    "keyCharacteristics": [
+      "Full-bleed gradients between Deep Orbit and ice or porcelain on the landing page; flat porcelain and white in the terminal. Deep Orbit is the darkest value, never black.",
+      "Squared corners: every radius token is 2px, and markers, badges, chips and swatches are unrounded squares.",
+      "Chips, not buttons, on the landing page: a caps label box with an arrow square 1px beside it.",
+      "Dotted devices: column guides, hairline rules, line-art glyphs whose dots travel, dashed leaders on the orb.",
+      "Coral as a 5px square marker, the primary action's arrow square and the live claim.",
+      "Small and tabular figures in Azeret Mono; display-size landing figures in the text face.",
+      "No box shadow on landing surfaces or terminal panels; one tinted shadow for things that float.",
+      "Dense terminal scale (13/14/15px) beside a large, light landing scale.",
+      "Scroll motion that is never required to see content and is absent under reduced motion."
+    ],
+    "rules": [
+      {
+        "name": "The No-Black Rule",
+        "body": "No black, charcoal or near-black anywhere. Deep Orbit is the darkest surface and the darkest text. The one shadow is tinted `rgb(30 27 75 / a)`, never neutral grey.",
+        "section": "colors"
+      },
+      {
+        "name": "The Spark Rule",
+        "body": "Solid coral and the spark gradient mark the live claim, the primary action and the system's small square markers. Coral never fills a panel, a section or a block of text.",
+        "section": "colors"
+      },
+      {
+        "name": "The Chart Step Rule",
+        "body": "Charts on Deep Orbit use `CHART.live` and `CHART.unlocked`, the brand coral and periwinkle snapped to steps validated for that surface. Do not substitute raw `coral` or `peri` in a chart. Chart text uses the text tints, never a series colour.",
+        "section": "colors"
+      },
+      {
+        "name": "The Darker Ink Rule",
+        "body": "State text on white uses `ok-ink` and `warn-ink`; the brand state values are fills only, because they fail contrast as small text. State is never carried by colour alone: every status square has a label.",
+        "section": "colors"
+      },
+      {
+        "name": "The Deep Orbit On Spark Rule",
+        "body": "Text and icons on the spark gradient or solid coral are Deep Orbit (5.9:1 per the source comment), never white.",
+        "section": "colors"
+      },
+      {
+        "name": "The Dense Scale Rule",
+        "body": "The terminal's 13/14/15px scale is intentional. Do not raise it to match the landing page; an operator reads tables here, not paragraphs.",
+        "section": "typography"
+      },
+      {
+        "name": "The Numeral Rule",
+        "body": "Small figures, table figures and terminal readouts use `num`. Display-size figures on the landing page (mechanism stats, proof cards) are set in the text face. A figure that changes continuously uses `LiveNum`, which splits the string so digits changing more than once a second take a lighter tint (`muted` on light, `haze` on indigo).",
+        "section": "typography"
+      },
+      {
+        "name": "The Verbatim Line Rule",
+        "body": "The approved brand line \"Capped downside. Exercise physically — even on weekends.\" keeps its em dash exactly as written. Brand-kit ledes are not re-punctuated.",
+        "section": "typography"
+      },
+      {
+        "name": "The Balanced Heading Rule",
+        "body": "`h1` to `h3` use `text-wrap: balance`; body copy that would orphan uses `text-pretty`.",
+        "section": "typography"
+      },
+      {
+        "name": "The Hairline First Rule",
+        "body": "A terminal surface is separated by a 1px `line` border and nothing else. Only what floats above the page takes Lift. Surfaces on indigo carry no shadow at all.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep Deep Orbit `#1e1b4b` as the darkest value on any surface, including shadows and text.",
+      "Do keep corners square: use the 2px radius tokens or no radius, and draw markers, swatches and badges as squares.",
+      "Do build landing actions from `Action`: a caps label box plus an arrow square, with `tone` set to the surface underneath and `solid` for the primary action.",
+      "Do give every landing block that sits under the fixed header a `data-tone` marker, so the header ink flips with the surface.",
+      "Do set small and tabular figures with `num`, right-aligned in tables, and use `LiveNum` for anything that changes continuously.",
+      "Do take chart colours from `CHART` in `src/components/ui.tsx`.",
+      "Do use `ok-ink` and `warn-ink` for state text on white, and pair every state colour with a text label.",
+      "Do put Deep Orbit text on the spark gradient and on solid coral.",
+      "Do add `.on-indigo` to any indigo surface so focus outlines turn apricot.",
+      "Do keep first-viewport entrances in CSS and inside one second in total: with `enter`, `--i` must not exceed 20.",
+      "Do set hidden start states for scroll reveals only inside `onArrive` (trigger `top bottom`, once), so a page that is never scrolled, printed or captured whole shows everything.",
+      "Do build scroll motion inside `useMotion`, which runs only under `prefers-reduced-motion: no-preference`; with reduced motion no GSAP or Lenis exists and live figures step once a second.",
+      "Do keep the terminal at its 13/14/15px scale and its tables scrolling horizontally at a fixed minimum width.",
+      "Do label reference prices as advisory wherever they appear.",
+      "Do keep \"Capped downside. Exercise physically — even on weekends.\" verbatim, em dash included."
+    ],
+    "donts": [
+      "Don't use black, charcoal or neutral grey shadows anywhere.",
+      "Don't use pills or rounded cards; full rounding is for small dots only.",
+      "Don't use raw `coral` or `peri` as a chart series colour, or a series colour as chart text.",
+      "Don't use `ok`, `warn` or `alert` as small text on white, or as decoration.",
+      "Don't fill a panel, a section or a block of text with coral or the spark gradient.",
+      "Don't enlarge the terminal's type or loosen its row height to match the landing page.",
+      "Don't hide content behind an entrance that needs a script, or let a reveal depend on scroll position at load.",
+      "Don't animate chart series or re-render React for a ticking number.",
+      "Don't use gradient text, or put a solid accent bar down one side of a box. One-sided dotted hairlines are rules and guides, not accents.",
+      "Don't recolour, stretch or shadow the logo, or set Audiowide outside it.",
+      "Don't add box shadows to landing surfaces, terminal panels or anything on indigo."
+    ]
+  }
+}

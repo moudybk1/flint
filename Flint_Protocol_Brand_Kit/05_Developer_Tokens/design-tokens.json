@@ -1,0 +1,92 @@
+{
+  "brand": "Flint Protocol",
+  "tagline": "Liquidation-free perpetual options for Stellar RWAs. 100% physically backed, zero margin, zero oracle settlement risk.",
+  "color": {
+    "brand": {
+      "royal-indigo": {
+        "value": "#312E81",
+        "role": "Primary Brand / Dark Anchor (No Black)"
+      },
+      "deep-orbit": {
+        "value": "#1E1B4B",
+        "role": "Deep Surface / High-Contrast Heading"
+      },
+      "orbit-periwinkle": {
+        "value": "#6366F1",
+        "role": "Secondary Brand / Interactive Primary"
+      },
+      "coral-spark": {
+        "value": "#FB7185",
+        "role": "Primary Warm Accent / Gradient Start"
+      },
+      "warm-apricot": {
+        "value": "#FDBA74",
+        "role": "Secondary Warm Accent / Gradient End"
+      },
+      "porcelain-mist": {
+        "value": "#F7F8FC",
+        "role": "Primary Light Canvas / Background"
+      },
+      "surface-white": {
+        "value": "#FFFFFF",
+        "role": "Elevated Card / Terminal Panel"
+      },
+      "indigo-border": {
+        "value": "#E2E5F3",
+        "role": "Hairline Grid / Card Border"
+      },
+      "slate-indigo": {
+        "value": "#5B6082",
+        "role": "Muted Labels / Secondary Copy"
+      }
+    },
+    "semantic": {
+      "solvency-positive": {
+        "value": "#0D9488",
+        "role": "100% Solvency / ITM / Positive Yield"
+      },
+      "decay-active": {
+        "value": "#6366F1",
+        "role": "Active Half-Life Decay Curve"
+      },
+      "warning-stale": {
+        "value": "#F59E0B",
+        "role": "Oracle Weekend / Stale Feed Banner"
+      },
+      "risk-alert": {
+        "value": "#E11D48",
+        "role": "Clawback Paused / Critical Alert"
+      }
+    },
+    "gradient": {
+      "spark": "linear-gradient(135deg, #FB7185 0%, #FDBA74 100%)",
+      "orbit": "linear-gradient(135deg, #312E81 0%, #6366F1 100%)"
+    }
+  },
+  "typography": {
+    "logo": {
+      "fontFamily": "Audiowide, sans-serif",
+      "weight": "400",
+      "usage": "Brand wordmark and hero display accents only"
+    },
+    "ui": {
+      "fontFamily": "Schibsted Grotesk, sans-serif",
+      "weights": [
+        400,
+        500,
+        600,
+        700
+      ],
+      "usage": "Web application headings, navigation, body copy, institutional UI"
+    },
+    "mono": {
+      "fontFamily": "Azeret Mono, monospace",
+      "weights": [
+        400,
+        500,
+        600
+      ],
+      "usage": "Prices, strike values, decay factors, solvency ratios, contract IDs, tx hashes (use font-variant-numeric: tabular-nums)"
+    }
+  }
+}

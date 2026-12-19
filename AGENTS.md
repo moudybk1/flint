@@ -1,0 +1,54 @@
+# Working in this repository
+
+Flint Protocol: perpetual options on Stellar that decay by half-life instead of expiring. Soroban contracts in `contracts/`, one Next.js app in `apps/web/`, scripts in `scripts/`. Read `README.md` first.
+
+## Commands
+
+```bash
+pnpm install              # once (corepack enable first)
+pnpm demo                 # web app, development mode
+pnpm typecheck            # must stay clean
+pnpm build                # production build
+pnpm contracts:test       # cargo test --workspace (24 tests)
+cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings
+node apps/web/src/lib/decay-math.ts   # self-check, prints "decay-math ok"
+node apps/web/src/lib/format.ts       # self-check, prints "format ok"
+pnpm verify:testnet       # end to end against the live deployment (about two minutes, real Testnet transactions)
+```
+
+Node runs the TypeScript in `scripts/` and `apps/web/src/lib/` directly, so those files use relative imports with the `.ts` extension. Files that only Next.js loads use the `@/` alias.
+
+## Rules that are easy to break
+
+- **Addresses come from `deployments/testnet.json`.** Never paste a contract id into code.
+- **No secrets in the repo.** The relayer key is generated into `apps/web/.data/` (git-ignored) or read from `FLINT_RELAYER_SECRET`.
+- **Amounts are integers with 7 decimals** (`UNIT = 10_000_000n`). The decay factor has 12 (`SCALE`). Convert to numbers only for display (`toNumber`), and parse user input with `toUnits`.
+- **Size decaying amounts for execution.** A signature commits to exact nested-call amounts and the claim keeps decaying after signing. Anything like "exercise all" or "buy the whole ask" goes through `sizeForExecution`.
+- **Keep the simulation leeway** in `invoke()` (`cpuInstructions`). Execution can cost more CPU than simulation predicted.
+- **Settlement never reads an oracle.** Prices are advisory and must be labelled so in the UI.
+- **Never invent numbers.** Everything shown comes from a chain read; mocks are labelled as mocks.
+- **The landing page must not import `@stellar/stellar-sdk`.** It uses `lib/live.tsx` and the API. Wallet and transaction code lives in `lib/client.tsx` and `lib/stellar.ts`.
+
+## Interface conventions
+
+The look follows the SharpLink reference (landing.love/sites/sharplink) in Flint's own brand. The system is stated by the constants at the top of `apps/web/src/components/landing.tsx` (`SHELL`, `LABEL`, `H2`, `CHIP`, `GHOST`, `SOLID`, `GUIDE`).
+
+- Brand tokens are in `apps/web/src/app/globals.css`: no black anywhere, Deep Orbit `#1E1B4B` is the darkest surface. Coral Spark marks the live claim and the primary action; periwinkle marks unlocked collateral; teal, amber and crimson carry state only.
+- Corners are square: every radius token is 2px. No pills. Markers, badges and status swatches are small squares; the one round mark is the pulsing live dot.
+- Small uppercase labels (`LABEL` on the landing page, `label-caps` in the terminal) name sections, panels and chips. A section label carries a 5px coral square.
+- Landing actions are chips: a caps label box with an arrow square beside it (`Action`). The header is a transparent bar of adjacent chips; its ink follows the section under it, read from `data-tone="dark|light"` markers in DOM order. A section whose gradient crosses from light to dark places an empty `<i data-tone>` where the ink should flip.
+- Landing surfaces are the `bg-*` utilities in `globals.css` (`bg-dusk`, `bg-sky`, `bg-morning`, `bg-nightfall`, `bg-daybreak`, `bg-evening`, `bg-panel`, `bg-panel-lit`, `bg-night`). Dark is Deep Orbit and light is Porcelain Mist; anything between uses the twilight ramp (`--dusk-1` to `--dusk-8`), which leans to sky blue at its light end and whose chroma is deliberately low. Do not put raw periwinkle, a brighter indigo or a lavender tint into a gradient: large areas of it read as neon. Dark surfaces carry `--grain`. Light reaches a dark surface as a glow or a curved horizon, not as a flat stripe. Margins hug the edge (`SHELL`). Three-column sections draw dotted vertical guides (`Guides`); rules are dotted hairlines.
+- Numerals use the `num` utility (Azeret Mono, tabular). Figures that change continuously use `LiveNum`, which repaints per frame without re-rendering React. The exception is display-size figures on the landing page (mechanism stats, proof cards): they use the text face, because the mono full stop is too wide at that size.
+- Text on the spark gradient is Deep Orbit. State text on white uses the darker inks (`ok-ink`, `warn-ink`), since the brand state colours fail contrast as small text.
+- Chart colours are `CHART` in `components/ui.tsx`. They were validated for the Deep Orbit surface; do not substitute the raw brand coral.
+- The landing page's object is `components/sculpture.tsx`: the emblem as chrome, rendered with three.js, which only that file may import and only dynamically. Its metal stays neutral silver; colour comes from the two enamel strips, which are bound to a live share. Do not replace it with particles, blobs or a stock 3D shape.
+- Motion on the landing page is GSAP inside `useMotion`, which only runs when the visitor has not asked for reduced motion. First-paint entrances are CSS so content is never hidden without a script. Hidden start states are set only when an element reaches the viewport (`onArrive`), so a fast scroll cannot leave a section invisible.
+- Terminal panels are flat: white, one hairline border, no shadow. `shadow-lift` is for things above the page (menus, toasts, tooltips). The terminal keeps its dense 13/14/15px scale.
+- No gradient text, no one-sided border bars.
+
+## Contracts
+
+- `soroban-sdk` is pinned to `=30.0.0`. Contracts are configured in `__constructor`.
+- Every state-changing entry point in `flint_market` settles the caller against the current decay factor first. New entry points must do the same.
+- Overflow-prone products use `mul_div_floor` / `mul_div_ceil` (256-bit, checked). Round against the caller.
+- Adding a contract error or event means updating `explain()` in `apps/web/src/lib/stellar.ts` and `describeEvent()` in `apps/web/src/lib/events.ts`.

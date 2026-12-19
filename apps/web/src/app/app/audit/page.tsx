@@ -1,0 +1,282 @@
+"use client";
+// Screen 4: Solvency & Safety Audit.
+import { useRef, useState } from "react";
+
+import { CHART, CoverageChart, Legend } from "@/components/charts";
+import { Badge, cx, Empty, ExternalLink, Notice, OracleBadge, Panel, PanelHead, Row, Skeleton, StatusBadge } from "@/components/ui";
+import { useApi } from "@/lib/client";
+import { contractUrl, CONTRACTS, DEPLOYMENT, txUrl } from "@/lib/deployment";
+import { describeEvent } from "@/lib/events";
+import { ago, duration, num, pct, shortAddress, trim } from "@/lib/format";
+import type { ProtocolEvent, SeriesView, SolvencyView } from "@/lib/types";
+
+import { useTerminal } from "../terminal";
+
+const TH = "px-3 py-3 text-right font-semibold first:pl-5 first:text-left last:pr-5 last:text-left";
+const TD = "px-3 py-3.5 text-right first:pl-5 first:text-left last:pr-5 last:text-left";
+
+const CONTRACT_LIST: { key: keyof typeof CONTRACTS; label: string; note: string }[] = [
+  { key: "market", label: "flint_market", note: "Options engine: mint, decay, exercise, reclaim" },
+  { key: "book", label: "flint_book", note: "Non-custodial ask book" },
+  { key: "oracleGuard", label: "flint_oracle_guard", note: "Advisory multi-oracle guard" },
+  { key: "yieldAdapter", label: "flint_yield_adapter", note: "Mock yield venue, 5% APY" },
+  { key: "priceFeed", label: "mock_price_feed", note: "Mock equity feed with market hours" },
+  { key: "tJQQQ", label: "tJQQQ", note: "Mock RWA token" },
+  { key: "tUSDC", label: "tUSDC", note: "Test quote token" },
+  { key: "tSAFO", label: "tSAFO", note: "Mock RWA with issuer clawback" },
+];
+
+export default function AuditPage() {
+  const { series, guard } = useTerminal();
+  const all = series.data?.series;
+  const live = all?.filter((s) => !s.retired);
+  const [picked, setPicked] = useState<number | null>(null);
+  const selected = live?.find((s) => s.id === picked) ?? live?.[0];
+  const events = useApi<{ events: ProtocolEvent[] }>("/api/v1/events?limit=14", 8_000);
+  const drill = all?.find((s) => s.status === "clawback_paused");
+
+  if (!live) {
+    return (
+      <div className="flex flex-col gap-5" aria-busy="true" aria-label="Loading the audit">
+        <Skeleton className="h-20 w-full" />
+        <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+          <Panel className="p-5"><Skeleton className="h-72 w-full" /></Panel>
+          <Panel className="p-5"><Skeleton className="h-72 w-full" /></Panel>
+        </div>
+      </div>
+    );
+  }
+  const covered = live.filter((s) => s.solvent).length;
+
+  return (
+    <div className="flex flex-col gap-5">
+      {covered === live.length ? (
+        <Notice tone="ok" title={`All ${live.length} series hold enough collateral to pay every claim`}>
+          Read from each series’ on-chain audit a few seconds ago. Coverage compares what the vault holds with live option claims plus collateral writers have not reclaimed yet.
+        </Notice>
+      ) : (
+        <Notice tone="alert" title={`${live.length - covered} of ${live.length} series report a shortfall`}>Open the series below for the figures.</Notice>
+      )}
+
+      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+        <Panel>
+          <PanelHead title="Solvency by series" hint="Amounts are in each series’ collateral token." />
+          <div className="relative overflow-x-auto">
+            <table className="w-full min-w-[680px] border-collapse text-sm">
+              <thead>
+                <tr className="label-caps text-muted">
+                  <th scope="col" className={TH}>Series</th>
+                  <th scope="col" className={TH}>Vault holds</th>
+                  <th scope="col" className={TH}>Live claims</th>
+                  <th scope="col" className={TH}>Unlocked, unclaimed</th>
+                  <th scope="col" className={TH}>Coverage</th>
+                  <th scope="col" className={TH}>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {live.map((s) => {
+                  const active = s.id === selected?.id;
+                  return (
+                    <tr key={s.id} onClick={() => setPicked(s.id)} className={cx("cursor-pointer border-t border-line transition-colors duration-150", active ? "bg-[#eef0ff]" : "hover:bg-mist")}>
+                      <th scope="row" className={cx(TD, "font-normal")}>
+                        <button type="button" aria-pressed={active} onClick={() => setPicked(s.id)} className="num whitespace-nowrap rounded text-left text-[13px] font-semibold">{s.ticker}</button>
+                        <span className="mt-0.5 block text-xs text-muted">#{s.id} · {s.collateral.symbol}</span>
+                      </th>
+                      <td className={cx(TD, "num")}>{num(s.vaultBalance, 4)}</td>
+                      <td className={cx(TD, "num")}>{num(s.liveSupply, 4)}</td>
+                      <td className={cx(TD, "num")}>{num(s.unclaimedCollateral, 4)}</td>
+                      <td className={cx(TD, "num font-medium", s.solvent ? "text-ok-ink" : "text-[#be123c]")}>{pct(s.solvencyRatio)}</td>
+                      <td className={TD}><StatusBadge status={s.status} /></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+        {selected && <SeriesAudit key={selected.id} s={selected} />}
+      </div>
+
+      {drill && <ClawbackDrill s={drill} others={live.filter((s) => s.id !== drill.id)} />}
+
+      <Panel id="oracles" className="scroll-mt-20">
+        <PanelHead title="Oracle guard" hint="Three independent feeds per asset, medianised, with staleness and deviation limits. Advisory only: exercise and reclaim never read a price." />
+        {!guard.data ? <div className="p-5"><Skeleton className="h-32 w-full" /></div> : (
+          <div className="grid gap-px bg-line lg:grid-cols-2">
+            {guard.data.assets.map((a) => (
+              <div key={a.asset} className="bg-white px-5 py-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h3 className="num text-sm font-semibold">{a.asset} / USD</h3>
+                  <div className="flex items-center gap-2">
+                    {a.mock && <Badge tone="indigo">Mock feed</Badge>}
+                    <OracleBadge status={a.status} />
+                  </div>
+                </div>
+                <p className="mt-3 text-[13px] text-muted">
+                  Median <span className="num font-medium text-orbit">{a.price === null ? "unavailable" : num(a.price, a.price < 10 ? 5 : 2)}</span>
+                  {" · "}spread <span className="num text-orbit">{a.spreadBps} bps</span> (limit {a.maxDeviationBps})
+                  {" · "}stale after <span className="num text-orbit">{duration(a.maxStalenessSec)}</span>
+                </p>
+                <table className="mt-3 w-full border-collapse text-[13px]">
+                  <thead>
+                    <tr className="label-caps text-muted">
+                      <th scope="col" className="py-2 text-left font-semibold">Source</th>
+                      <th scope="col" className="py-2 text-right font-semibold">Price</th>
+                      <th scope="col" className="py-2 text-right font-semibold">Age</th>
+                      <th scope="col" className="py-2 text-right font-semibold">State</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {a.feeds.map((f) => (
+                      <tr key={f.source} className="border-t border-line">
+                        <th scope="row" className="py-2 text-left font-medium">{f.source}</th>
+                        <td className="num py-2 text-right">{f.price === null ? "—" : num(f.price, f.price < 10 ? 5 : 2)}</td>
+                        <td className="num py-2 text-right text-muted">{f.ageSec === null ? "—" : duration(f.ageSec)}</td>
+                        <td className={cx("py-2 text-right font-medium", f.fresh ? "text-ok-ink" : "text-warn-ink")}>{!f.ok ? "No answer" : f.fresh ? "Fresh" : "Stale"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {a.mock && <p className="mt-3 text-xs leading-relaxed text-muted">All three sources are this repo’s mock equity feed, which only updates 14:30 to 21:00 UTC on weekdays to imitate market hours.</p>}
+              </div>
+            ))}
+          </div>
+        )}
+      </Panel>
+
+      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-2">
+        <Panel>
+          <PanelHead title="Contracts" hint="Deployed on Stellar Testnet. Each link opens the contract on Stellar Expert." />
+          <ul className="divide-y divide-line">
+            {CONTRACT_LIST.map((c) => (
+              <li key={c.key} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-5 py-3">
+                <span>
+                  <span className="num text-[13px] font-semibold">{c.label}</span>
+                  <span className="ml-3 text-xs text-muted">{c.note}</span>
+                </span>
+                <ExternalLink href={contractUrl(CONTRACTS[c.key])} className="num text-xs text-royal">{shortAddress(CONTRACTS[c.key])}</ExternalLink>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+        <Panel>
+          <PanelHead title="Latest protocol events" hint="Indexed from the market and book contracts." />
+          {!events.data ? <div className="p-5"><Skeleton className="h-40 w-full" /></div> : events.data.events.length === 0 ? (
+            <Empty title="No events indexed yet">Events appear once the RPC node returns them, usually within a few seconds.</Empty>
+          ) : (
+            <ul className="divide-y divide-line">
+              {events.data.events.filter((e) => e.type !== "long_transferred").slice(0, 9).map((e) => (
+                <li key={e.id} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-5 py-3 text-[13px]">
+                  <span>
+                    {describeEvent(e, all)}
+                    {e.seriesId !== null && <span className="num ml-2 text-xs text-muted">{all?.find((s) => s.id === e.seriesId)?.ticker ?? `#${e.seriesId}`}</span>}
+                  </span>
+                  <span className="flex items-baseline gap-4 text-xs text-muted">
+                    {ago(Date.now() / 1000 - e.ts)}
+                    <ExternalLink href={txUrl(e.txHash)} className="num text-royal">{e.txHash.slice(0, 8)}</ExternalLink>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+      </div>
+    </div>
+  );
+}
+
+function SeriesAudit({ s }: { s: SeriesView }) {
+  const audit = useApi<SolvencyView>(`/api/v1/series/${s.id}/solvency`, 6_000);
+  const a = audit.data;
+  // While another series loads, the last plot stays up, dimmed, instead of a blank panel.
+  const lastPlot = useRef<SolvencyView | undefined>(undefined);
+  if (a) lastPlot.current = a;
+  const plot = a ?? lastPlot.current;
+  const unit = s.collateral.symbol;
+  return (
+    <Panel aria-labelledby="audit-title">
+      <header className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+        <h2 id="audit-title" className="num text-[15px] font-semibold">{s.ticker} <span className="font-sans font-normal text-muted">vault</span></h2>
+        <ExternalLink href={contractUrl(CONTRACTS.market)} className="text-xs text-royal">Market contract</ExternalLink>
+      </header>
+      <div className="on-indigo mx-3 rounded-md bg-orbit p-5 text-white">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Legend items={[
+            { color: CHART.strong, label: "Vault holds", dashed: true },
+            { color: CHART.live, label: "Live option claims" },
+            { color: CHART.unlocked, label: "Unlocked, not yet reclaimed" },
+          ]} />
+          <p className="text-xs text-haze">{unit}, stacked</p>
+        </div>
+        <div className={cx("mt-3 transition-opacity duration-200", !a && plot && "opacity-40")} aria-busy={!a}>
+          {!plot ? (
+            <p className="grid h-[220px] place-items-center text-[13px] text-ice">Reading this vault&rsquo;s history from Testnet</p>
+          ) : plot.history.length < 2 ? (
+            <p className="grid h-[220px] place-items-center text-center text-[13px] leading-relaxed text-ice">
+              History is recorded while the terminal or the indexer is running.<br />The first points appear within a minute.
+            </p>
+          ) : <CoverageChart history={plot.history} unit={unit} />}
+        </div>
+      </div>
+      {a ? (
+        <dl className="divide-y divide-line px-5 py-2">
+          <Row label="Vault holds">{num(a.vaultBalance, 7)} {unit}</Row>
+          <Row label="Held liquid in the contract">{num(a.liquidCollateral, 7)}</Row>
+          {a.adapterValue > 0 && <Row label="Deployed to the yield venue" hint="Mock venue on Testnet">{num(a.adapterValue, 7)}</Row>}
+          <Row label="Owed to option holders">{num(a.activeLongClaims, 7)}</Row>
+          <Row label="Owed to writers (unlocked)">{num(a.unclaimedShortCollateral, 7)}</Row>
+          {a.accruedYield > 0 && <Row label="Yield accrued for writers">{num(a.accruedYield, 7)}</Row>}
+          <Row label="Rounding dust kept by the vault">{trim(a.surplusDust, 7)}</Row>
+          <Row label="Token balance matches the books" hint="Per-asset reserve tracked by the contract against the real token balance">
+            <span className={cx("font-sans font-medium", a.reserveActual >= a.reserveTracked ? "text-ok-ink" : "text-[#be123c]")}>
+              {a.reserveActual >= a.reserveTracked ? "Yes" : `Short by ${trim(a.reserveTracked - a.reserveActual, 7)}`}
+            </span>
+          </Row>
+          {a.collateralFactor < 1 && <Row label="Payout per claim after clawback">{num(a.collateralFactor, 4)}</Row>}
+        </dl>
+      ) : <div className="p-5">{audit.error ? <Notice tone="alert" title="The audit did not load">{audit.error}</Notice> : <Skeleton className="h-40 w-full" />}</div>}
+    </Panel>
+  );
+}
+
+function ClawbackDrill({ s, others }: { s: SeriesView; others: SeriesView[] }) {
+  const lost = 1 - s.collateralFactor;
+  return (
+    <Panel aria-labelledby="drill-title">
+      <PanelHead title="Clawback containment drill" hint="Regulated RWA issuers can claw tokens back. This is what happened when one did, on Testnet." />
+      <div className="grid gap-px bg-line lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="bg-white px-5 py-4">
+          <h3 id="drill-title" className="flex flex-wrap items-center gap-3 text-sm font-semibold">
+            <span className="num">{s.ticker}</span> <StatusBadge status={s.status} />
+          </h3>
+          <ol className="mt-3 flex flex-col gap-3 text-[13px] leading-relaxed text-muted">
+            <li>
+              The {s.base.symbol} issuer clawed back <span className="num font-medium text-orbit">{pct(lost, 0)}</span> of the collateral in this series’ vault.{" "}
+              <ExternalLink href={txUrl(DEPLOYMENT.evidence.clawbackTx)} className="num text-royal">clawback tx</ExternalLink>
+            </li>
+            <li>
+              Anyone can call the haircut sync. It found the shortfall, wrote it down pro rata and paused the series.{" "}
+              <ExternalLink href={txUrl(DEPLOYMENT.evidence.haircutSyncTx)} className="num text-royal">sync tx</ExternalLink>
+            </li>
+            <li>
+              Holders and writers of this series now settle at <span className="num font-medium text-orbit">{num(s.collateralFactor, 2)}</span> per claim. The vault still covers{" "}
+              <span className="num font-medium text-orbit">{pct(s.solvencyRatio)}</span> of what it owes after the write-down.
+            </li>
+          </ol>
+        </div>
+        <div className="bg-white px-5 py-4">
+          <h3 className="text-sm font-semibold">Every other series is untouched</h3>
+          <ul className="mt-3 divide-y divide-line">
+            {others.map((o) => (
+              <li key={o.id} className="flex items-center justify-between gap-4 py-2 text-[13px]">
+                <span className="num font-medium">{o.ticker} <span className="font-normal text-muted">#{o.id}</span></span>
+                <span className="text-ok-ink">pays <span className="num">{num(o.collateralFactor, 2)}</span> per claim</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-xs leading-relaxed text-muted">Each series keeps its own books and each asset its own reserve, so a loss in one token cannot be socialised across the protocol.</p>
+        </div>
+      </div>
+    </Panel>
+  );
+}

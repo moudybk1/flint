@@ -1,0 +1,328 @@
+@import "tailwindcss";
+
+/* Flint brand tokens (Flint_Protocol_Brand_Kit/05_Developer_Tokens). No black anywhere. */
+@theme {
+  --color-royal: #312e81;
+  --color-orbit: #1e1b4b;
+  --color-peri: #6366f1;
+  --color-coral: #fb7185;
+  --color-apricot: #fdba74;
+  --color-mist: #f7f8fc;
+  --color-line: #e2e5f3;
+  --color-muted: #5b6082;
+  /* Text tints for indigo surfaces. */
+  --color-ice: #c7d2fe;
+  --color-haze: #a5b4fc;
+  --color-orbit-line: #37347a;
+  /* State colours: fills use the brand value, text uses the darker ink so it passes AA on white. */
+  --color-ok: #0d9488;
+  --color-ok-ink: #0f766e;
+  --color-warn: #f59e0b;
+  --color-warn-ink: #92400e;
+  --color-alert: #e11d48;
+
+  --font-sans: var(--font-schibsted), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-azeret), ui-monospace, "SF Mono", monospace;
+
+  /* Squared corners throughout: one small radius, so boxes read as cut, not moulded. */
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 2px;
+
+  --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --shadow-lift: 0 2px 4px rgb(30 27 75 / 0.06), 0 18px 40px -18px rgb(30 27 75 / 0.28);
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    background: var(--color-mist);
+    scrollbar-color: #b9bedd transparent;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    font-family: var(--font-sans);
+    color: var(--color-orbit);
+    background: var(--color-mist);
+    font-feature-settings: "ss01", "cv05";
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  ::selection {
+    background: var(--color-coral);
+    color: var(--color-orbit);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-peri);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+  .on-indigo :focus-visible,
+  .on-indigo:focus-visible {
+    outline-color: var(--color-apricot);
+  }
+  input,
+  textarea,
+  select {
+    caret-color: var(--color-peri);
+  }
+  a {
+    text-underline-offset: 0.22em;
+    text-decoration-thickness: 1px;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  button:not(:disabled),
+  [role="tab"],
+  summary,
+  select {
+    cursor: pointer;
+  }
+  /* Number inputs read as plain fields; the unit label sits beside them. */
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    appearance: none;
+  }
+}
+
+@utility num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+  letter-spacing: -0.01em;
+}
+
+@utility bg-spark {
+  background-image: linear-gradient(135deg, var(--color-coral) 0%, var(--color-apricot) 100%);
+}
+
+/* Uppercase micro-label used on chips, table heads and annotations. */
+@utility label-caps {
+  font-size: 0.6875rem;
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* Surfaces. Dark is Deep Orbit, light is Porcelain Mist, and what lies between is one twilight
+   ramp (--dusk-1 to --dusk-8, then Royal Indigo and Deep Orbit). The ramp leans towards sky blue
+   at its light end and towards the brand's indigo at its dark end, the way a real dusk does, and
+   its chroma stays low, so no band of it reads as neon or as lavender.
+   Light reaches a dark surface as a glow or a horizon, never as a flat stripe, and dark surfaces
+   carry a fine grain, which also hides banding. Ramps that carry text are stepped in fixed
+   lengths, so copy always lands on a stop it passes contrast on. */
+:root {
+  --dusk-1: #eaf1fa;
+  --dusk-2: #d2e1f5;
+  --dusk-3: #bbcfef;
+  --dusk-4: #98b1e2;
+  --dusk-5: #7691cf;
+  --dusk-6: #5970b8;
+  --dusk-7: #4353a2;
+  --dusk-8: #353c8e;
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .2 -.085'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+/* The hero: night above, a lit horizon below, and a glow where the object hangs. */
+@utility bg-dusk {
+  background:
+    var(--grain),
+    radial-gradient(ellipse 34% 44% at 72% 47%, rgb(99 102 241 / 0.3), transparent 72%),
+    radial-gradient(ellipse 150% 66% at 50% 116%, var(--dusk-5) 0%, var(--dusk-6) 20%, var(--dusk-7) 36%, var(--dusk-8) 50%, #312e81 64%, transparent 94%),
+    #1e1b4b;
+}
+/* A pale sky dome over porcelain. */
+@utility bg-sky {
+  background: radial-gradient(ellipse 100% 130% at 50% -30%, var(--dusk-2) 40%, #f7f8fc 84%);
+}
+@utility bg-morning {
+  background: linear-gradient(180deg, var(--dusk-2) 0rem, var(--dusk-1) 10rem, #f7f8fc 28rem);
+}
+@utility bg-nightfall {
+  background:
+    var(--grain),
+    linear-gradient(
+      180deg,
+      #f7f8fc 0rem,
+      var(--dusk-1) 5rem,
+      var(--dusk-2) 10rem,
+      var(--dusk-3) 15rem,
+      var(--dusk-4) 19.5rem,
+      var(--dusk-5) 23rem,
+      var(--dusk-6) 26rem,
+      var(--dusk-7) 29rem,
+      var(--dusk-8) 31.5rem,
+      #312e81 34rem,
+      #1e1b4b 56rem
+    );
+}
+/* A dark dome over a lit horizon: the far edge of the ellipse is the light plateau, so the
+   section's whole bottom edge is one colour and meets bg-morning without a seam. */
+@utility bg-daybreak {
+  background:
+    var(--grain),
+    radial-gradient(
+      ellipse 135% 105% at 50% -8%,
+      #1e1b4b 0%,
+      #1e1b4b 42%,
+      #312e81 56%,
+      var(--dusk-8) 63%,
+      var(--dusk-7) 70%,
+      var(--dusk-6) 77%,
+      var(--dusk-5) 83%,
+      var(--dusk-4) 89%,
+      var(--dusk-3) 95%,
+      var(--dusk-2) 100%
+    );
+}
+@utility bg-evening {
+  background:
+    var(--grain),
+    linear-gradient(
+      180deg,
+      var(--dusk-1) 0rem,
+      var(--dusk-2) 2.5rem,
+      var(--dusk-3) 4.5rem,
+      var(--dusk-4) 6.5rem,
+      var(--dusk-5) 8.5rem,
+      var(--dusk-6) 10.5rem,
+      var(--dusk-7) 12.5rem,
+      var(--dusk-8) 14.5rem,
+      #312e81 17rem,
+      #1e1b4b 31rem
+    );
+}
+/* Dark cards on light sections: Deep Orbit lit from below. */
+@utility bg-panel {
+  background:
+    var(--grain),
+    radial-gradient(ellipse 140% 62% at 50% 128%, var(--dusk-6) 0%, var(--dusk-7) 28%, var(--dusk-8) 46%, #312e81 64%, transparent 94%),
+    #1e1b4b;
+}
+@utility bg-panel-lit {
+  background:
+    var(--grain),
+    radial-gradient(ellipse 130% 84% at 50% 130%, var(--dusk-5) 0%, var(--dusk-6) 24%, var(--dusk-7) 40%, var(--dusk-8) 54%, #312e81 70%, transparent 96%),
+    #1e1b4b;
+}
+/* The flat dark surface, for the inset panel. */
+@utility bg-night {
+  background: var(--grain), #1e1b4b;
+}
+
+/* The dotted hairline grid shared by both surfaces. */
+@utility dots-indigo {
+  background-image: radial-gradient(circle, rgb(165 180 252 / 0.28) 1px, transparent 1.2px);
+  background-size: 22px 22px;
+}
+
+@keyframes pulse-dot {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(253 186 116 / 0.55);
+  }
+  60% {
+    box-shadow: 0 0 0 7px rgb(253 186 116 / 0);
+  }
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+    filter: blur(4px);
+  }
+}
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+.skeleton {
+  border-radius: 4px;
+  background: linear-gradient(90deg, #eceef8 0%, #f6f7fc 45%, #eceef8 90%) 0 0 / 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+  color: transparent;
+}
+
+/* Landing page. First-paint entrances are CSS, so they need no script and
+   nothing is ever hidden when one fails. `--i` staggers them. */
+@keyframes rise {
+  from {
+    transform: translateY(108%);
+  }
+}
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+/* The whole first-viewport sequence lands inside one second: the last step (--i: 20) starts at
+   470ms and takes 500ms. The page's proof, its live figures, must not sit behind an entrance. */
+@utility enter {
+  animation: fade-up 0.5s var(--ease-expo) both;
+  animation-delay: calc(var(--i, 0) * 22ms + 30ms);
+}
+@utility enter-rise {
+  display: block;
+  animation: rise 0.8s var(--ease-expo) both;
+  animation-delay: calc(var(--i, 0) * 70ms + 20ms);
+}
+
+@layer components {
+  /* The decay chart is scrubbed by a native range input laid over the plot:
+     pointer, touch and keyboard come with it. The visible handle is drawn in the SVG. */
+  .scrub {
+    appearance: none;
+    background: transparent;
+    cursor: ew-resize;
+    opacity: 0;
+    touch-action: pan-y;
+  }
+  .scrub::-webkit-slider-thumb {
+    appearance: none;
+    width: 2px;
+    height: 240px;
+  }
+  .scrub::-moz-range-thumb {
+    width: 2px;
+    height: 240px;
+    border: 0;
+  }
+}
+
+/* Headings split into masked lines: the mask keeps room for descenders at tight leading. */
+.line-mask {
+  padding-bottom: 0.16em;
+  margin-bottom: -0.16em;
+}
+
+/* FAQ rows open by growing, where the browser can animate to an intrinsic height. */
+@supports (interpolate-size: allow-keywords) {
+  .faq {
+    interpolate-size: allow-keywords;
+  }
+  .faq::details-content {
+    block-size: 0;
+    overflow: clip;
+    transition: block-size 0.5s var(--ease-expo), content-visibility 0.5s allow-discrete;
+  }
+  .faq[open]::details-content {
+    block-size: auto;
+  }
+}
+.faq summary::-webkit-details-marker {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}

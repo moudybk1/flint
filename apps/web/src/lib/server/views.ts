@@ -1,0 +1,352 @@
+// Chain reads shaped for the API, with a short cache so a page load costs a
+// handful of RPC simulations rather than one per component.
+import { StrKey } from "@stellar/stellar-sdk";
+
+import { halfLifeLabel } from "../decay-math.ts";
+import { CONTRACTS, token } from "../deployment.ts";
+import { toNumber } from "../format.ts";
+import { flint, server, type AskView, type GuardReport, type SeriesState, type SolvencyReport } from "../stellar.ts";
+import type {
+  AskRow, GuardAsset, GuardView, OracleStatus, OrderbookView, PortfolioView, Position, SeriesStatus, SeriesView, SolvencyView,
+} from "../types.ts";
+import { recordAsks, recordOracleTick, recordSeries, recordSnapshot, seriesHistory } from "./store.ts";
+
+export class HttpError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/** Wraps a route handler: JSON out, errors as `{ error }` with a real status code. */
+export async function respond(work: () => Promise<unknown> | unknown): Promise<Response> {
+  try {
+    return Response.json(await work(), { headers: { "cache-control": "no-store" } });
+  } catch (err) {
+    const status = err instanceof HttpError ? err.status : 502;
+    const message = err instanceof Error ? err.message : "the RPC node did not answer";
+    if (status >= 500) console.error("[api]", err);
+    return Response.json({ error: status >= 500 ? `Could not reach Stellar Testnet: ${message}` : message }, { status });
+  }
+}
+
+// --- Cache ------------------------------------------------------------------
+
+/**
+ * A read past its ttl is still served for this long while a fresh one loads behind it, so a page
+ * never waits on the chain for data it already has. Views carry their chain timestamp, so decay
+ * stays exact; anything else is at most one poll behind. `invalidate()` after a transaction drops
+ * everything, so your own actions are never served stale.
+ */
+const STALE_MS = 30_000;
+const cache = new Map<string, { at: number; value: Promise<unknown>; next?: Promise<unknown> }>();
+function cached<T>(key: string, ttlMs: number, load: () => Promise<T>): Promise<T> {
+  const hit = cache.get(key);
+  const age = hit ? Date.now() - hit.at : Infinity;
+  if (hit && age >= ttlMs && age < ttlMs + STALE_MS && !hit.next) {
+    const next = (hit.next = load());
+    next.then(
+      () => cache.get(key) === hit && cache.set(key, { at: Date.now(), value: next }),
+      () => (hit.next = undefined),
+    );
+  }
+  if (hit && age < ttlMs + STALE_MS) return hit.value as Promise<T>;
+  const value = load();
+  cache.set(key, { at: Date.now(), value });
+  value.catch(() => cache.get(key)?.value === value && cache.delete(key));
+  return value;
+}
+
+const LIVE_TTL = 4_000;
+/** Demo series past the precision floor change only when someone reclaims from them. */
+const RETIRED_TTL = 10 * 60_000;
+const FLOOR = 1e-6; // MIN_DECAY_FACTOR / SCALE in the contract
+const STATUS: SeriesStatus[] = ["active", "settlement_only", "clawback_paused"];
+const ORACLE_STATUS: OracleStatus[] = ["healthy", "stale", "deviation"];
+const SOURCES = ["Reflector", "RedStone", "Chainlink"] as const;
+/** Guard assets whose three sources are this repo's mock feed. */
+const MOCK_FEEDS = new Set(["tJQQQ"]);
+/** A short-lived demo series with under 0.5% left (8 half-lives) is hidden by default. */
+const isRetired = (halfLifeSec: number, ageSec: number) => halfLifeSec <= 3_600 && ageSec > 8 * halfLifeSec;
+/** Past the contract's precision floor (20 half-lives) nothing about it changes any more. */
+const isDead = (halfLifeSec: number, ageSec: number) => halfLifeSec <= 3_600 && ageSec > 20 * halfLifeSec;
+
+const stamp = (asOf: number) => ({ asOf, ageSec: Math.max(0, Date.now() / 1000 - asOf) });
+const restamp = <T extends { asOf: number }>(v: T): T => ({ ...v, ...stamp(v.asOf) });
+
+// --- Series -----------------------------------------------------------------
+
+type Loaded = { state: SeriesState; audit: SolvencyReport; asks: AskView[]; retired: boolean };
+const deadIds = new Set<number>();
+
+function loadSeries(id: number): Promise<Loaded> {
+  return cached(`series:${id}`, deadIds.has(id) ? RETIRED_TTL : LIVE_TTL, async () => {
+    const [state, audit, asks] = await Promise.all([flint.series(id), flint.audit(id), flint.asks(id)]);
+    const age = Number(state.last_update_ts - state.created_ts);
+    const halfLife = Number(state.config.half_life_sec);
+    if (isDead(halfLife, age)) deadIds.add(id);
+    return { state, audit, asks, retired: isRetired(halfLife, age) };
+  });
+}
+
+function strikeLabel(strike: number) {
+  return strike >= 10 ? String(Math.round(strike * 100) / 100) : strike.toFixed(2);
+}
+
+function statusOf(state: SeriesState): SeriesStatus {
+  const status = STATUS[state.status] ?? "active";
+  return status === "active" && toNumber(state.decay_factor, 12) < FLOOR ? "settlement_only" : status;
+}
+
+function askRows(asks: AskView[], now: number): AskRow[] {
+  return asks
+    .filter((a) => a.active_qty_now > 0n && Number(a.order.expiry_ts) > now)
+    .map((a) => ({
+      orderId: a.order.order_id.toString(),
+      seller: a.order.seller,
+      price: toNumber(a.order.price_per_active_unit),
+      qty: toNumber(a.active_qty_now),
+      total: toNumber(a.total_quote_now),
+      expiryTs: Number(a.order.expiry_ts),
+      raw: { price: a.order.price_per_active_unit.toString(), qty: a.active_qty_now.toString() },
+    }))
+    .sort((a, b) => a.price - b.price || Number(a.orderId) - Number(b.orderId));
+}
+
+function shapeSeries({ state, audit, asks, retired }: Loaded, guard: GuardView | null): SeriesView {
+  const { config } = state;
+  const base = token(config.base_asset);
+  const quote = token(config.quote_asset);
+  const asOf = Number(state.last_update_ts);
+  const strike = toNumber(config.strike_price, quote.decimals);
+  const halfLifeSec = Number(config.half_life_sec);
+  const rows = askRows(asks, asOf);
+  const oracle = guard?.assets.find((a) => a.asset === base.symbol) ?? null;
+  return {
+    ...stamp(asOf),
+    id: Number(config.series_id),
+    ticker: `${base.symbol}-${config.is_call ? "C" : "P"}-${strikeLabel(strike)}-${halfLifeLabel(halfLifeSec)}`,
+    base,
+    quote,
+    collateral: config.is_call ? base : quote,
+    isCall: config.is_call,
+    strike,
+    halfLifeSec,
+    status: statusOf(state),
+    createdTs: Number(state.created_ts),
+    seriesAgeSec: asOf - Number(state.created_ts),
+    decayFactor: toNumber(state.decay_factor, 12),
+    liveSupply: toNumber(audit.active_long_claims),
+    vaultBalance: toNumber(audit.vault_balance),
+    unclaimedCollateral: toNumber(audit.unclaimed_short_collateral),
+    totalMinted: toNumber(state.total_minted),
+    totalExercised: toNumber(state.total_exercised),
+    hasYield: config.yield_adapter !== null && config.yield_adapter !== undefined,
+    bestAsk: rows[0]?.price ?? null,
+    askDepth: rows.reduce((sum, a) => sum + a.qty, 0),
+    askCount: rows.length,
+    solvent: audit.is_solvent,
+    solvencyRatio: Number(audit.solvency_ratio_ppm) / 1e6,
+    collateralFactor: toNumber(audit.collateral_factor, 12),
+    refPrice: oracle?.price ?? null,
+    oracleStatus: oracle?.status ?? null,
+    demo: false,
+    retired,
+    raw: { strike: config.strike_price.toString(), baseUnit: state.base_unit.toString() },
+  };
+}
+
+/** The series the guided demo runs on: the newest live five-minute tJQQQ call. */
+export function demoSeries(all: SeriesView[]): SeriesView | undefined {
+  return all
+    .filter((s) => s.halfLifeSec === 300 && s.isCall && s.base.id === CONTRACTS.tJQQQ && s.status === "active" && !s.retired)
+    .sort((a, b) => b.id - a.id)[0];
+}
+
+export async function listSeries(): Promise<SeriesView[]> {
+  const count = await cached("series:count", LIVE_TTL, flint.seriesCount);
+  const guard = await getGuard().catch(() => null);
+  const loaded = await Promise.all(Array.from({ length: count }, (_, i) => loadSeries(i + 1)));
+  const all = loaded.map((l) => shapeSeries(l, guard));
+  const demo = demoSeries(all);
+  if (demo) demo.demo = true;
+  // An older five-minute series is superseded as soon as a fresh one exists.
+  for (const v of all) if (demo && v !== demo && v.halfLifeSec === demo.halfLifeSec && v.base.id === demo.base.id && v.seriesAgeSec > 4 * v.halfLifeSec) v.retired = true;
+
+  loaded.forEach(({ state, audit }, i) => {
+    const v = all[i];
+    if (v.retired) return;
+    try {
+      recordSeries({
+        id: v.id, ticker: v.ticker, base: v.base.id, quote: v.quote.id, strike: v.raw.strike, isCall: v.isCall,
+        halfLifeSec: v.halfLifeSec, adapter: state.config.yield_adapter ?? null, creator: state.creator,
+        createdTs: v.createdTs, status: state.status,
+      });
+      recordSnapshot({
+        id: v.id, ts: v.asOf, decay: v.decayFactor, claims: v.liveSupply, vault: v.vaultBalance,
+        unclaimed: v.unclaimedCollateral, ratioPpm: Number(audit.solvency_ratio_ppm), status: state.status,
+      });
+    } catch (err) {
+      console.warn("[indexer] snapshot skipped:", err instanceof Error ? err.message : err);
+    }
+  });
+  return all;
+}
+
+async function oneSeries(id: number): Promise<{ loaded: Loaded; view: SeriesView }> {
+  if (!Number.isInteger(id) || id < 1) throw new HttpError(400, "Series ids are positive whole numbers.");
+  const count = await cached("series:count", LIVE_TTL, flint.seriesCount);
+  if (id > count) throw new HttpError(404, `Series ${id} does not exist. The newest series is ${count}.`);
+  const loaded = await loadSeries(id);
+  return { loaded, view: shapeSeries(loaded, null) };
+}
+
+export async function getOrderbook(id: number): Promise<OrderbookView> {
+  const { loaded, view } = await oneSeries(id);
+  const asks = askRows(loaded.asks, view.asOf);
+  try {
+    recordAsks(id, view.asOf, asks.map((a) => ({ orderId: a.orderId, seller: a.seller, price: a.raw.price, qty: a.raw.qty, expiryTs: a.expiryTs })));
+  } catch {
+    /* the index is a cache; a failed write must not fail the read */
+  }
+  return { ...stamp(view.asOf), seriesId: id, halfLifeSec: view.halfLifeSec, asks };
+}
+
+export async function getSolvency(id: number): Promise<SolvencyView> {
+  const { loaded, view } = await oneSeries(id);
+  const a = loaded.audit;
+  return {
+    ...stamp(view.asOf),
+    seriesId: id,
+    status: view.status,
+    solvent: a.is_solvent,
+    solvencyRatio: Number(a.solvency_ratio_ppm) / 1e6,
+    vaultBalance: toNumber(a.vault_balance),
+    liquidCollateral: toNumber(a.liquid_collateral),
+    adapterValue: toNumber(a.adapter_value),
+    activeLongClaims: toNumber(a.active_long_claims),
+    unclaimedShortCollateral: toNumber(a.unclaimed_short_collateral),
+    accruedYield: toNumber(a.accrued_yield),
+    surplusDust: toNumber(a.surplus_dust),
+    proceedsVault: toNumber(a.proceeds_vault),
+    proceedsClaimable: toNumber(a.proceeds_claimable),
+    reserveTracked: toNumber(a.reserve_tracked),
+    reserveActual: toNumber(a.reserve_actual),
+    collateralFactor: toNumber(a.collateral_factor, 12),
+    proceedsFactor: toNumber(a.proceeds_factor, 12),
+    history: seriesHistory(id),
+  };
+}
+
+// --- Oracle guard -----------------------------------------------------------
+
+function shapeGuard(r: GuardReport): GuardAsset {
+  return {
+    asset: r.asset,
+    status: ORACLE_STATUS[r.status] ?? "stale",
+    price: r.price > 0n ? toNumber(r.price, 18) : null,
+    freshCount: r.fresh_count,
+    spreadBps: r.spread_bps,
+    maxStalenessSec: Number(r.max_staleness_sec),
+    maxDeviationBps: r.max_deviation_bps,
+    mock: MOCK_FEEDS.has(r.asset),
+    feeds: r.feeds.map((f) => ({
+      source: SOURCES[f.source] ?? "Reflector",
+      ok: f.ok,
+      fresh: f.fresh,
+      price: f.ok ? toNumber(f.price, 18) : null,
+      ageSec: f.ok ? Number(f.age_sec) : null,
+    })),
+  };
+}
+
+export function getGuard(): Promise<GuardView> {
+  return cached("guard", 5_000, async () => {
+    const symbols = await cached("guard:assets", 60_000, flint.guardAssets);
+    const reports = await Promise.all(symbols.map((s) => flint.guard(s)));
+    const asOf = Number(reports[0]?.now ?? Math.floor(Date.now() / 1000));
+    try {
+      for (const r of reports) {
+        for (const f of r.feeds) {
+          recordOracleTick(r.asset, f.source, asOf, f.ok ? toNumber(f.price, 18) : null, f.ok ? Number(f.age_sec) : null, f.fresh);
+        }
+      }
+    } catch {
+      /* cache write only */
+    }
+    return { ...stamp(asOf), assets: reports.map(shapeGuard) };
+  }).then(restamp);
+}
+
+// --- Portfolio --------------------------------------------------------------
+
+export function getPortfolio(address: string): Promise<PortfolioView> {
+  if (!StrKey.isValidEd25519PublicKey(address)) throw new HttpError(400, "That is not a Stellar account address (G…).");
+  return cached(`portfolio:${address}`, 3_000, async () => {
+    const all = await listSeries();
+    const tokens = [CONTRACTS.tJQQQ, CONTRACTS.tUSDC, CONTRACTS.XLM, CONTRACTS.tSAFO].map(token);
+    const [exists, balances, accounts] = await Promise.all([
+      server.getAccount(address).then(() => true, () => false),
+      Promise.all(tokens.map((t) => flint.balance(t.id, address))),
+      Promise.all(
+        all.map((s) => cached(`account:${address}:${s.id}`, deadIds.has(s.id) ? 60_000 : 3_000, () => flint.account(address, s.id))),
+      ),
+    ]);
+    const positions: Position[] = [];
+    accounts.forEach((a, i) => {
+      const s = all[i];
+      const empty = a.active_long === 0n && a.short_units === 0n && a.claimable.collateral === 0n
+        && a.claimable.proceeds === 0n && a.claimable.yield_amount === 0n;
+      if (empty) return;
+      positions.push({
+        seriesId: s.id,
+        ticker: s.ticker,
+        halfLifeSec: s.halfLifeSec,
+        status: s.status,
+        activeLong: toNumber(a.active_long),
+        shortUnits: toNumber(a.short_units),
+        lockedCollateral: toNumber(a.locked_collateral),
+        deposited: toNumber(a.deposited),
+        claimable: {
+          collateral: toNumber(a.claimable.collateral),
+          yield: toNumber(a.claimable.yield_amount),
+          proceeds: toNumber(a.claimable.proceeds),
+        },
+        raw: { activeLong: a.active_long.toString() },
+      });
+    });
+    const asks = (
+      await Promise.all(
+        all.filter((s) => !s.retired).map(async (s) => {
+          const { loaded } = await oneSeries(s.id);
+          return askRows(loaded.asks, s.asOf)
+            .filter((a) => a.seller === address)
+            .map((a) => ({ ...a, seriesId: s.id, ticker: s.ticker, halfLifeSec: s.halfLifeSec }));
+        }),
+      )
+    ).flat();
+    const asOf = Math.max(...all.map((s) => s.asOf));
+    return {
+      ...stamp(asOf),
+      address,
+      exists,
+      balances: tokens.map((t, i) => ({ token: t, amount: toNumber(balances[i], t.decimals) })),
+      positions,
+      asks,
+    };
+  }).then(restamp);
+}
+
+/** Drops cached reads after a transaction so the next poll shows its effect. */
+export function invalidate() {
+  for (const key of cache.keys()) if (!key.startsWith("guard")) cache.delete(key);
+}
+
+let lastFresh = 0;
+/** `?fresh=1` skips the cache (clients send it right after a transaction). At most once a second. */
+export function freshen(req: Request) {
+  if (!new URL(req.url).searchParams.has("fresh") || Date.now() - lastFresh < 1_000) return;
+  lastFresh = Date.now();
+  invalidate();
+}

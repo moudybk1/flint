@@ -1,0 +1,20 @@
+{
+  "name": "Flint Protocol",
+  "short_name": "Flint",
+  "description": "Liquidation-free perpetual options for Stellar RWAs. 100% physically backed, zero margin, zero oracle settlement risk.",
+  "icons": [
+    {
+      "src": "/android-chrome-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/android-chrome-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ],
+  "theme_color": "#312E81",
+  "background_color": "#F7F8FC",
+  "display": "standalone"
+}

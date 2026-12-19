@@ -1,0 +1,18 @@
+[package]
+name = "flint_market"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+mock_rwa_token = { path = "../mock_rwa_token" }
+flint_yield_adapter = { path = "../flint_yield_adapter" }

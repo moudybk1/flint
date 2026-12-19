@@ -1,0 +1,26 @@
+# Rust
+target/
+
+# Node
+node_modules/
+.next/
+*.tsbuildinfo
+
+# Local runtime state: SQLite index and the auto-generated Testnet relayer key
+apps/web/.data/
+.env
+.env.local
+.env.*.local
+
+# Deployment working files (the published addresses live in deployments/testnet.json)
+deployments/.testnet.state
+deployments/testnet-deploy.log
+
+# Design tooling scratch
+**/.impeccable/questions/
+**/.impeccable/mocks/
+**/.impeccable/review/
+**/.impeccable/config.local.json
+**/.impeccable/hook.cache.json
+
+.DS_Store
