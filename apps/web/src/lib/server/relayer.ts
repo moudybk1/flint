@@ -3,14 +3,14 @@
 //
 // The series is written by the relayer. Its key is generated on first use and stored in `apps/web/.data/relayer.json`
 // (git-ignored), or read from FLINT_RELAYER_SECRET. It only ever holds
-// Friendbot XLM and test tokens.
+// Friendbot XLM, refilled when it runs low, and test tokens.
 import fs from "node:fs";
 import path from "node:path";
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
 
 import { CONTRACTS } from "../deployment.ts";
 import { toNumber, UNIT } from "../format.ts";
-import { actions, ensureFunded, explain, flint, keypairSigner, type Signer } from "../stellar.ts";
+import { actions, ensureFunded, explain, flint, friendbot, keypairSigner, type Signer } from "../stellar.ts";
 import type { FaucetResult, SeriesView } from "../types.ts";
 import { dataDir } from "./store.ts";
 import { demoSeries, getOrderbook, HttpError, invalidate } from "./views.ts";
@@ -89,6 +89,11 @@ const SEED_ASKS = [
 const MIN_OFFER_QUOTE = 4;
 /** The demo token's faucet gives the relayer one drip per five minutes, and each stocking spends most of one. */
 const FAUCET_COOLDOWN_SEC = 5 * 60;
+/**
+ * Half of what Friendbot gives. A roll is mostly rent, whose rate follows the size of Testnet's state: it went
+ * from about 40 to 290 XLM within five hours of one day. This leaves many rolls for a Friendbot that is down.
+ */
+const LOW_XLM = 5_000n * UNIT;
 let rolling = false;
 let lastAttempt = 0;
 
@@ -121,6 +126,10 @@ export async function keepDemoAlive(all: SeriesView[]): Promise<void> {
 async function stockDemoSeries(into?: number): Promise<void> {
   const signer = keypairSigner(relayer());
   await ensureFunded(signer.address);
+  if ((await flint.balance(CONTRACTS.XLM, signer.address)) < LOW_XLM) {
+    // What is left should still pay for this roll, so a refusal waits for the next one.
+    await friendbot(signer.address).then(() => console.log("[keeper] relayer refilled"), (err) => console.warn("[keeper] refill failed:", explain(err)));
+  }
   const id = into ?? Number((await actions.createSeries(signer, CONTRACTS.tJQQQ, CONTRACTS.tUSDC, 500n * UNIT, true, 300)).value);
   // The faucet has a five-minute cooldown; a leftover balance from the last roll is fine too.
   await actions.faucet(signer, CONTRACTS.tJQQQ, signer.address).catch(() => undefined);

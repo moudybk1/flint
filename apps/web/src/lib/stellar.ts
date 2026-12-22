@@ -277,17 +277,22 @@ export async function invoke<T = unknown>(
 
 export const bigintSafe = (_: string, v: unknown) => (typeof v === "bigint" ? v.toString() : v);
 
+/** Asks Friendbot for 10,000 Testnet XLM. It creates a missing account and tops up one that holds less than that. */
+export async function friendbot(address: string): Promise<void> {
+  // It turns some requests away when several accounts ask at once. 400 means the account has its XLM by now.
+  for (let tries = 1; ; tries++) {
+    const res = await fetch(`${FRIENDBOT_URL}?addr=${address}`).catch(() => undefined);
+    if (res?.ok || res?.status === 400) return;
+    if (tries === 4) throw new Error("Friendbot could not fund this wallet. Try again in a minute.");
+    await new Promise((r) => setTimeout(r, tries * 1_000));
+  }
+}
+
 /** Creates and funds a Testnet account through Friendbot if it does not exist. */
 export async function ensureFunded(address: string): Promise<boolean> {
   const exists = () => server.getAccount(address).then(() => true, () => false);
   if (await exists()) return false;
-  // Friendbot turns some requests away when several accounts ask at once. 400 means the account exists by now.
-  for (let tries = 1; ; tries++) {
-    const res = await fetch(`${FRIENDBOT_URL}?addr=${address}`).catch(() => undefined);
-    if (res?.ok || res?.status === 400) break;
-    if (tries === 4) throw new Error("Friendbot could not fund this wallet. Try again in a minute.");
-    await new Promise((r) => setTimeout(r, tries * 1_000));
-  }
+  await friendbot(address);
   // The RPC node can trail Friendbot by a ledger.
   for (let tries = 0; tries < 10 && !(await exists()); tries++) await new Promise((r) => setTimeout(r, 1_000));
   return true;

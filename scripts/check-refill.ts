@@ -1,0 +1,33 @@
+// Runs the demo keeper with a relayer that is low on XLM: it has to be refilled
+// and still open and stock a series. Real Testnet transactions, about a minute.
+//
+//   node scripts/check-refill.ts
+import assert from "node:assert/strict";
+
+import { Keypair } from "@stellar/stellar-sdk";
+
+import { CONTRACTS } from "../apps/web/src/lib/deployment.ts";
+import { toNumber, UNIT } from "../apps/web/src/lib/format.ts";
+import { keepDemoAlive } from "../apps/web/src/lib/server/relayer.ts";
+import { arg, ensureFunded, flint, invoke, keypairSigner } from "../apps/web/src/lib/stellar.ts";
+
+const key = Keypair.random();
+process.env.FLINT_RELAYER_SECRET = key.secret(); // the keeper reads it on first use
+const relayer = keypairSigner(key);
+const other = Keypair.random().publicKey();
+const xlm = async () => toNumber(await flint.balance(CONTRACTS.XLM, relayer.address));
+
+await Promise.all([ensureFunded(relayer.address), ensureFunded(other)]);
+await invoke(relayer, CONTRACTS.XLM, "transfer", [arg.address(relayer.address), arg.address(other), arg.i128(9_500n * UNIT)]);
+const low = await xlm();
+assert(low < 501, `the relayer should be low before the keeper runs, and holds ${low} XLM`);
+
+const started = Date.now();
+await keepDemoAlive([]);
+const seconds = (Date.now() - started) / 1_000;
+const after = await xlm();
+const asks = (await flint.asks(await flint.seriesCount())).filter((a) => a.order.seller === relayer.address).length;
+console.log(`${low.toFixed(0)} XLM before, ${after.toFixed(0)} after opening a series with ${asks} asks, ${seconds.toFixed(0)} s in the keeper`);
+assert(after > 9_000, "the relayer was not refilled");
+assert(asks > 0, "the keeper opened no stocked series");
+console.log("refill ok");

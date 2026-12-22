@@ -31,7 +31,7 @@ Node runs the TypeScript in `scripts/` and `apps/web/src/lib/` directly, so thos
 - **Settlement never reads an oracle.** Prices are advisory and must be labelled so in the UI.
 - **Never invent numbers.** Everything shown comes from a chain read; mocks are labelled as mocks.
 - **Server work that outlives a response goes through `after()`.** The live demo is on Vercel, where an instance is frozen once the response is sent. Module state (caches, the faucet lanes) is per instance.
-- **The relayer signs for the demo series only.** An account carries one transaction at a time, and every instance shares the relayer, so anything a visitor waits for goes out on a lane (`onLane` in `lib/server/relayer.ts`). `node scripts/faucet-load.ts 25` checks it under load.
+- **The relayer signs for the demo series only.** An account carries one transaction at a time, and every instance shares the relayer, so anything a visitor waits for goes out on a lane (`onLane` in `lib/server/relayer.ts`). `node scripts/faucet-load.ts 25` checks it under load. Friendbot refills the relayer below `LOW_XLM`; `node scripts/check-refill.ts` checks it. Do not budget fees from one measurement: Testnet's rent rate moves several-fold within a day.
 - **`.vercelignore` is an allowlist.** `vercel deploy` uploads the working tree, so a new top-level file the build needs must be added there, and nothing else should be.
 - **The landing page must not import `@stellar/stellar-sdk`.** It uses `lib/live.tsx` and the API. Wallet and transaction code lives in `lib/client.tsx` and `lib/stellar.ts`.
 
