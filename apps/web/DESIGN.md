@@ -236,14 +236,14 @@ components:
 
 ## Overview
 
-One object, a body of collateral, is shown halving. The landing page (Persuade) stages it as a chrome instrument rendered in WebGL (the Flint emblem made solid: two orbit rings about a four-point spark) hanging right of the hero copy, with two legend tags carrying its live figures; the trading terminal (Operate) is the same instrument laid flat on porcelain, white hairline panels under a Deep Orbit bar. Both surfaces share the tokens in `src/app/globals.css` and the controls in `src/components/ui.tsx`. The landing page's layout language follows the SharpLink reference named in PRODUCT.md and is stated at the top of `src/components/landing.tsx`: margins that hug the edge, a three-column grid made visible by dotted guides, squared boxes, small caps labels, chip buttons with an arrow square, one machined object that returns down the page, and gradient surfaces that hand over to one another.
+One object, a body of collateral, is shown halving. The landing page (Persuade) stages it as a chrome instrument rendered in WebGL (the Flint emblem made solid: two orbit rings about a four-point spark) hanging right of the hero copy, with two legend tags carrying its live figures; the trading terminal (Operate) splits the same instrument by job: Deep Orbit carries what is read (the screen's name, its live readouts, the guided demo, the selected series and its charts) and white hairline panels on porcelain carry what is operated (tables, tickets, forms). Both surfaces share the tokens in `src/app/globals.css` and the controls in `src/components/ui.tsx`. The landing page's layout language follows the SharpLink reference named in PRODUCT.md and is stated at the top of `src/components/landing.tsx`: margins that hug the edge, a three-column grid made visible by dotted guides, squared boxes, small caps labels, chip buttons with an arrow square, one machined object that returns down the page, and gradient surfaces that hand over to one another.
 
 The system is indigo and porcelain with no black at all. Warmth is rationed: coral and the coral-to-apricot spark belong to the live claim, the primary action and the 5px square markers; periwinkle belongs to collateral that has unlocked; teal, amber and crimson appear only as state with a text label beside them. Type is Schibsted Grotesk, set light and large for landing headlines, and Azeret Mono, tabular, for small and tabular figures. Density differs by surface on purpose: the landing page reads at 13 to 17px under headlines up to 5.5rem, the terminal works at 13, 14 and 15px.
 
 Motion follows the rule in the landing source: first-paint entrances are CSS; everything tied to scroll is GSAP and exists only when the visitor has not asked for reduced motion. Live figures repaint every frame without re-rendering React.
 
 **Key Characteristics:**
-- Full-bleed gradients between Deep Orbit and ice or porcelain on the landing page; flat porcelain and white in the terminal. Deep Orbit is the darkest value, never black.
+- Full-bleed gradients between Deep Orbit and ice or porcelain on the landing page. In the terminal, a Deep Orbit stage and instrument over flat porcelain and white. Deep Orbit is the darkest value, never black.
 - Squared corners: every radius token is 2px, and markers, badges, chips and swatches are unrounded squares.
 - Chips, not buttons, on the landing page: a caps label box with an arrow square 1px beside it.
 - Dotted devices: column guides, hairline rules, and the dashed edge drawing of the object in the interlude.
@@ -269,13 +269,13 @@ Two indigos, one porcelain, one warm spark; state colours are separate and never
 - **Solvency Teal** (`ok`, text `ok-ink`), **Oracle Amber** (`warn`, text `warn-ink`), **Clawback Crimson** (`alert`): state only. The brand value fills status squares and toast icons; text on white uses the darker ink.
 
 ### Neutral
-- **Deep Orbit** (`orbit`): the darkest surface (terminal header, interlude, chart cards, the dark end of every gradient) and the body text colour on light surfaces. At 7%, 8% and 14% alpha it is the ghost chip, number box and figure well on light surfaces; at 20% and 30% alpha it draws dotted guides and rules.
+- **Deep Orbit** (`orbit`): the darkest surface (terminal header, stage and instruments, interlude, the dark end of every gradient) and the body text colour on light surfaces. At 7%, 8% and 14% alpha it is the ghost chip, number box and figure well on light surfaces; at 20% and 30% alpha it draws dotted guides and rules.
 - **Porcelain Mist** (`mist`): page ground in the terminal, the proof section, the light end of the gradients, row hover.
 - **White** (`white`): terminal panels, fields, menus, toasts; the solid chip and active tab on indigo. At 55% and 80% alpha with a backdrop blur it is the landing step card and FAQ row; at 10% and 20% alpha it is the ghost chip on indigo.
 - **`line`**: every border and divider in the terminal; also the disabled button fill.
 - **`muted`**: secondary text on light terminal surfaces.
 - **Ice** (`ice`) and **Haze** (`haze`): body and label text on indigo; Haze is also the tint for digits in motion on indigo. Ice is the light stop of the sky, morning and daybreak gradients.
-- **`orbit-line`**: dividers inside the terminal's chart card.
+- **`orbit-line`**: table rules inside a terminal instrument.
 - **Chart steps** (`chart-live`, `chart-unlocked`, `chart-grid`, `chart-strong`): the `CHART` palette in `src/components/ui.tsx`. Chart axis text is Haze and the chart surface is Deep Orbit.
 
 ### Surfaces
@@ -372,10 +372,11 @@ Markers are unrounded squares: the 5px coral marker, 3px inside a number box, 6p
 ## Components
 
 ### Buttons
-Terminal buttons (`Button` in `ui.tsx`) are quiet and exact; one warm button per view.
+Terminal buttons (`Button` in `ui.tsx`) are quiet and exact. Warm buttons are rationed to the next thing to do: the guided demo's current step and a screen's own primary action.
 - **Shape:** 2px radius, weight 600, three heights: 32px (13px text, 12px side padding), 40px (14px, 16px), 48px (15px, 20px).
 - **Spark:** spark gradient, Deep Orbit text, no shadow. Hover `brightness(1.05)`, active `brightness(0.95)`. The primary action of a view and every step of the guided demo.
-- **Solid:** Royal Indigo with white text, hover Deep Orbit. The default.
+- **Solid:** Royal Indigo with white text, hover Deep Orbit. The default, and the action in a table row (Exercise).
+- **Glass:** white at 10% with white text, hover 20%. The secondary action on a Deep Orbit surface.
 - **Outline:** white with a `line` border, hover border `peri` and fill `mist`.
 - **Ghost:** Royal Indigo text, hover fill `royal` at 8%.
 - **Disabled:** fill `line`, text `muted`, no shadow, `not-allowed` cursor. **Busy:** a spinning 16px arc precedes the label and the button is disabled.
@@ -392,7 +393,9 @@ Terminal buttons (`Button` in `ui.tsx`) are quiet and exact; one warm button per
 
 ### Cards / Containers
 - **Panel (terminal):** white, 1px `line` border, no radius, no shadow. Head: 20px side padding, 14px vertical, bottom hairline; the title is `label-caps` preceded by a 5px coral square, with an optional 13px hint in `muted`.
-- **Chart card (terminal):** Deep Orbit, 2px radius, 20px padding, inset 12px from the panel edge, white text; carries the charts and the large live readouts.
+- **Stage (terminal, `Screen` in `terminal.tsx`):** the head of every screen, continuous with the header: `bg-panel` (Deep Orbit lit from below), the screen's name as a 28px semibold `h1`, one sentence in Ice (hidden below `sm`), and on the right the screen's readouts (`Stat`: `label-caps` in Haze over an 18px `num` figure in white). Its foot, above a dotted rule of white at 25%, is the guided demo.
+- **Guided demo strip:** four 24px numbered squares (done: a check on white at 15%; current: spark; to do: a white 25% outline), the current step's title and one line about it, its one spark button, and Hide. Only the current step is spelled out. Hidden, it is restored from the footer.
+- **Instrument (terminal):** a `bg-night` section standing directly on the porcelain ground, never inside a white panel: 20px padding, the ticker at 20px `num` semibold, its actions (spark, then glass), large live readouts (`Stat big`, 24px), a 6px share bar (coral still alive, periwinkle unlocked, a 2px surface gap between them, repainted per frame) and the charts. A dotted rule of white at 25% separates its parts.
 - **Dark panel (landing):** `bg-panel`, 16px padding (20px from `lg`), white text, internal dotted rules of white at 25%. Holds the mechanism chart and the vault table.
 - **Step card and FAQ row (landing):** white at 55% with an 8px backdrop blur, stacked with 1px gaps. An open FAQ row is white at 80%.
 - **Hero series card and tag:** Deep Orbit at 55 to 60%, 1px border of white at 15%, 12px backdrop blur; cells inside are white at 7% with 1px gaps.
@@ -406,16 +409,16 @@ Terminal buttons (`Button` in `ui.tsx`) are quiet and exact; one warm button per
 - **Style:** 44px, white, 1px `line` border, 2px radius; value right-aligned in `num` at 15px; unit label in its own cell behind a left hairline; label above at 13px medium with an optional "Use max" text link.
 - **Focus:** border `peri` and a 2px ring of `peri` at 20%. Global focus elsewhere is a 2px `peri` outline offset 2px, which becomes apricot inside `.on-indigo`.
 - **Error:** border `alert`, message beneath in `#be123c` at 12px, wired through `aria-describedby`.
-- **Segmented control (terminal trade tabs):** selected segment is Royal Indigo with white text at 40px; unselected is `muted` with a `mist` hover fill.
+- **Side switch (terminal trade ticket):** two tiles across the top of the ticket, each a 15px semibold title with a 5px square and a 12px line saying what the side does. The selected tile is `bg-night` with white text and a coral square; the other is white with a `mist` hover.
 - **Half-life switch (landing):** two radio labels styled as chips with a 1px gap; the selected one is white with Deep Orbit text, the other white at 10%.
 
 ### Navigation
 - **Landing header:** fixed 56px, no background, logo left (the dark-surface and light-surface logos cross-fade over 300ms as the tone flips), chips right.
-- **Terminal header:** sticky Deep Orbit bar: logo, four `label-caps` tabs 32px high with 1px gaps (white at 10%, hover 20%; active is solid white with Deep Orbit text), the network box from `lg`, and the wallet button (spark gradient with Deep Orbit text when disconnected, white at 10% when connected).
-- **Terminal footer:** white with a top hairline, one `label-caps` line in `muted`.
+- **Terminal header:** sticky Deep Orbit bar: logo, four `label-caps` tabs 32px high with 1px gaps (white at 10%, hover 20%; active is solid white with Deep Orbit text), from `xl` a chip naming any reference price that is stale (a 6px amber square, linking to the Audit screen's feeds), the network box from `lg`, and the wallet button (spark gradient with Deep Orbit text when disconnected, white at 10% when connected).
+- **Terminal footer:** white with a top hairline, one `label-caps` line in `muted`, and the link that brings back a hidden guided demo.
 
 ### Tables
-Terminal: head row in `label-caps` `muted`; rows divided by a top hairline; figures right-aligned in `num`; the selected row tints `#eef0ff`, hover tints `mist` over 150ms. Row headers carry the ticker in `num` semibold with a 12px descriptor beneath. Landing (inside a dark panel): head row in `LABEL` Haze, rows divided by dotted rules of white at 20%, status shown as a 7px square in the state colour with its label in Ice.
+Terminal: head row in `label-caps` `muted`; rows divided by a top hairline; figures right-aligned in `num`; the selected row tints `#eef0ff` and its 5px leading square turns coral, hover tints `mist` over 150ms. A whole row is the hit target wherever a row selects something. Row headers carry the ticker in `num` semibold with a 12px descriptor beneath. Landing (inside a dark panel): head row in `LABEL` Haze, rows divided by dotted rules of white at 20%, status shown as a 7px square in the state colour with its label in Ice.
 
 ### FAQ
 Native `<details>` sharing one `name`, so opening a row closes the others. The summary row is at least 52px: number box, 15px medium question, and a 26px Deep Orbit square holding a close icon turned 45° to read as a plus. Open, the square turns coral with a Deep Orbit icon and the icon turns back (500ms `ease-expo`). Where the browser supports `interpolate-size`, the row grows to its content over 0.5s `ease-expo`; elsewhere it opens at once.

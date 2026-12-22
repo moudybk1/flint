@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useId, useState } from "react";
 
 import { tickTime } from "@/components/charts";
-import { Button, buttonClass, cx, Empty, ExternalLink, Field, Notice, Panel, PanelHead, Skeleton, StatusBadge } from "@/components/ui";
+import { Button, buttonClass, cx, Empty, ExternalLink, Field, Icon, Notice, Panel, PanelHead, Skeleton, Stat, StatusBadge } from "@/components/ui";
 import { elapsed, LiveNum, useTx, useWallet } from "@/lib/client";
 import { decayMultiplier, sizeForExecution } from "@/lib/decay-math";
 import { txUrl } from "@/lib/deployment";
@@ -13,7 +13,10 @@ import { ago, duration, num, toNumber, toUnits, trim, UNIT } from "@/lib/format"
 import { actions } from "@/lib/stellar";
 import type { Position, SeriesView } from "@/lib/types";
 
-import { useFaucet, useTerminal, type Portfolio } from "../terminal";
+import { Screen, useFaucet, useTerminal, type Portfolio } from "../terminal";
+
+const LEAD = "What you hold, what you wrote, and what is yours to take back right now.";
+const ARROW = <Icon.arrowRight className="transition-transform duration-200 group-hover:translate-x-0.5" />;
 
 const TH = "px-3 py-3 text-right font-semibold first:pl-5 first:text-left last:pr-5";
 const TD = "px-3 py-3.5 text-right first:pl-5 first:text-left last:pr-5";
@@ -26,15 +29,17 @@ export default function PortfolioPage() {
 
   if (ready && !wallet) {
     return (
-      <Panel>
-        <Empty title="Connect a wallet to see your positions">
-          <p>A demo wallet is a Testnet-only key created in this browser. It takes one click and needs nothing installed.</p>
-          <div className="mt-4 flex flex-wrap gap-3">
-            <Button variant="spark" onClick={openDemo}>{hasStoredDemo ? "Resume demo wallet" : "Use a demo wallet"}</Button>
-            <Link href="/app" className={buttonClass("outline")}>Back to the market</Link>
-          </div>
-        </Empty>
-      </Panel>
+      <Screen title="Portfolio" lead={LEAD}>
+        <Panel>
+          <Empty title="Connect a wallet to see your positions">
+            <p>A demo wallet is a Testnet-only key created in this browser. It takes one click and needs nothing installed.</p>
+            <div className="mt-4 flex flex-wrap gap-3">
+              <Button variant="spark" onClick={openDemo}>{hasStoredDemo ? "Resume demo wallet" : "Use a demo wallet"}</Button>
+              <Link href="/app" className={buttonClass("outline")}>Back to the market</Link>
+            </div>
+          </Empty>
+        </Panel>
+      </Screen>
     );
   }
 
@@ -42,9 +47,11 @@ export default function PortfolioPage() {
   const all = series.data?.series ?? [];
   if (!p) {
     return (
-      <Panel className="p-5">
-        {portfolio.error ? <Notice tone="alert" title="Your portfolio did not load">{portfolio.error}</Notice> : <Skeleton className="h-56 w-full" />}
-      </Panel>
+      <Screen title="Portfolio" lead={LEAD}>
+        <Panel className="p-5">
+          {portfolio.error ? <Notice tone="alert" title="Your portfolio did not load">{portfolio.error}</Notice> : <Skeleton className="h-56 w-full" />}
+        </Panel>
+      </Screen>
     );
   }
 
@@ -53,32 +60,32 @@ export default function PortfolioPage() {
   const unfunded = p.balances.every((b) => b.amount === 0);
   const since = () => elapsed(p, portfolio.at);
 
+  const getFunds = (variant: "glass" | "spark") => (
+    <Button variant={variant} busy={pending === "Get test funds"} disabled={!!pending} onClick={faucet}>Get test funds</Button>
+  );
+
   return (
-    <div className="flex flex-col gap-5">
-      <Panel>
-        <PanelHead title="Wallet balances" hint="Test tokens on Stellar Testnet.">
-          <Button variant="outline" size="sm" busy={pending === "Get test funds"} disabled={!!pending} onClick={faucet}>Get test funds</Button>
-        </PanelHead>
-        <dl className="grid grid-cols-2 gap-px bg-line sm:grid-cols-4">
-          {p.balances.map((b) => (
-            <div key={b.token.id} className="bg-white px-5 py-4">
-              <dt className="text-xs text-muted">{b.token.symbol}</dt>
-              <dd className="num mt-1 text-xl font-medium">{num(b.amount, b.amount >= 1000 ? 2 : 4)}</dd>
-            </div>
-          ))}
-        </dl>
-        {unfunded && (
-          <p className="border-t border-line px-5 py-3 text-[13px] text-muted">
-            This wallet is empty. “Get test funds” sends 10 tJQQQ and 10,000 tUSDC, plus XLM for fees if the account is new. One drip per token every five minutes.
-          </p>
-        )}
-      </Panel>
+    <Screen title="Portfolio" lead={LEAD}
+      aside={
+        <div className="flex flex-wrap items-end gap-x-10 gap-y-4">
+          <dl className="flex flex-wrap gap-x-10 gap-y-4">
+            {p.balances.map((b) => <Stat key={b.token.id} label={b.token.symbol}>{num(b.amount, b.amount >= 1000 ? 2 : 4)}</Stat>)}
+          </dl>
+          {!unfunded && getFunds("glass")}
+        </div>
+      }>
+      {unfunded && (
+        <Notice tone="indigo" title="This wallet is empty" action={getFunds("spark")}>
+          The faucet sends 10 tJQQQ and 10,000 tUSDC, plus XLM for fees if the account is new. One drip per token every five minutes.
+        </Notice>
+      )}
 
       <Panel>
         <PanelHead title="Options you hold" hint="Exercise pays the strike and delivers the asset from the vault. No oracle is read, so it works at weekends too." />
         {longs.length === 0 ? (
           <Empty title="You hold no options">
-            Buy from the book on the <Link href="/app/trade" className="font-semibold text-royal underline decoration-line hover:decoration-peri">Trade screen</Link>. Options you write and list stay here until someone buys them.
+            <p>Buy from a series’ book. Options you write and list also sit here until someone buys them.</p>
+            <Link href="/app/trade" className={cx(buttonClass("solid"), "group mt-4")}>Buy options {ARROW}</Link>
           </Empty>
         ) : (
           <div className="relative overflow-x-auto">
@@ -106,7 +113,8 @@ export default function PortfolioPage() {
         <PanelHead title="Options you wrote" hint="As your options decay, the collateral behind the decayed part unlocks. Reclaiming takes one signature and never closes the position." />
         {shorts.length === 0 ? (
           <Empty title="You have not written any options">
-            Lock collateral and list options under “Write and earn” on the <Link href="/app/trade" className="font-semibold text-royal underline decoration-line hover:decoration-peri">Trade screen</Link>.
+            <p>Lock collateral, list options and collect the premium. What decays unlocks back to you here.</p>
+            <Link href="/app/trade?side=write" className={cx(buttonClass("solid"), "group mt-4")}>Write and earn {ARROW}</Link>
           </Empty>
         ) : (
           <div className="relative overflow-x-auto">
@@ -152,7 +160,7 @@ export default function PortfolioPage() {
           </ul>
         )}
       </Panel>
-    </div>
+    </Screen>
   );
 }
 
@@ -203,7 +211,7 @@ function LongRow({ pos, s, p, since }: { pos: Position; s?: SeriesView; p: Portf
         <td className={cx(TD, "num text-muted")}>{s && !dead ? duration(pos.halfLifeSec - (s.seriesAgeSec % pos.halfLifeSec)) : "—"}</td>
         <td className={cx(TD, "num")}>{s ? `${num(s.strike, 2)} ${s.quote.symbol}` : "—"}</td>
         <td className={TD}>
-          <Button variant={open ? "ghost" : "outline"} size="sm" aria-expanded={open} disabled={dead || !s} onClick={() => { setOpen(!open); if (!open) setQty(toNumber(max).toFixed(7).replace(/\.?0+$/, "")); }}>
+          <Button variant={open ? "ghost" : "solid"} size="sm" aria-expanded={open} disabled={dead || !s} onClick={() => { setOpen(!open); if (!open) setQty(toNumber(max).toFixed(7).replace(/\.?0+$/, "")); }}>
             {open ? "Close" : dead ? "Fully decayed" : "Exercise"}
           </Button>
         </td>

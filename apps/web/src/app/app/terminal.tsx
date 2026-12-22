@@ -6,7 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { Badge, Button, cx, Icon, Notice } from "@/components/ui";
+import { Button, buttonClass, cx, Icon, Notice } from "@/components/ui";
 import { elapsed, LiveNum, TxProvider, useApi, useStored, useTx, useWallet, WalletProvider, type Loaded } from "@/lib/client";
 import { decayMultiplier, sizeForExecution } from "@/lib/decay-math";
 import { accountUrl } from "@/lib/deployment";
@@ -23,6 +23,9 @@ type Terminal = {
   portfolio: Loaded<Portfolio>;
   /** The five-minute series the guided demo runs on. */
   demo: SeriesView | undefined;
+  /** The guided demo can be put away; the footer brings it back. */
+  demoHidden: boolean;
+  setDemoHidden: (hidden: boolean) => void;
 };
 const TerminalCtx = createContext<Terminal | null>(null);
 
@@ -47,9 +50,10 @@ function Shell({ children }: { children: ReactNode }) {
   const series = useApi<{ series: SeriesView[] }>("/api/v1/series", 5_000);
   const guard = useApi<GuardView>("/api/v1/oracles/guard", 10_000);
   const portfolio = useApi<Portfolio>(wallet ? `/api/v1/portfolio/${wallet.address}` : null, 5_000);
+  const [demoHidden, setDemoHidden] = useStored<boolean>("flint.demo.hidden", false);
   const value = useMemo<Terminal>(
-    () => ({ series, guard, portfolio, demo: series.data?.series.find((s) => s.demo) }),
-    [series, guard, portfolio],
+    () => ({ series, guard, portfolio, demo: series.data?.series.find((s) => s.demo), demoHidden, setDemoHidden }),
+    [series, guard, portfolio, demoHidden, setDemoHidden],
   );
 
   return (
@@ -59,24 +63,48 @@ function Shell({ children }: { children: ReactNode }) {
           Skip to content
         </a>
         <Header />
-        <div className="mx-auto w-full max-w-[1680px] flex-1 px-4 pb-16 pt-5 sm:px-5">
-          <div className="flex flex-col gap-4">
-            {series.error && !series.data && (
-              <Notice tone="alert" title="Cannot load series from Stellar Testnet">{series.error} The page retries on its own.</Notice>
-            )}
-            <OracleAdvisory guard={guard.data} />
-            <DemoGuide />
-          </div>
-          <main id="main" className="mt-5">{children}</main>
-        </div>
+        {children}
         <footer className="border-t border-line bg-white">
-          <div className="label-caps mx-auto flex max-w-[1680px] flex-wrap items-center justify-between gap-3 px-4 py-4 leading-relaxed text-muted sm:px-5">
+          <div className="label-caps mx-auto flex max-w-[1680px] flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-4 leading-relaxed text-muted sm:px-5">
             <p>Flint Protocol on Stellar Testnet. Test tokens only; nothing here has monetary value.</p>
-            <Link href="/" className="text-royal underline decoration-line hover:decoration-peri">About the protocol</Link>
+            <span className="flex flex-wrap gap-x-6 gap-y-2">
+              {demoHidden && (
+                <button type="button" onClick={() => setDemoHidden(false)} className="uppercase text-royal underline decoration-line hover:decoration-peri">Show the guided demo</button>
+              )}
+              <Link href="/" className="text-royal underline decoration-line hover:decoration-peri">About the protocol</Link>
+            </span>
           </div>
         </footer>
       </div>
     </TerminalCtx.Provider>
+  );
+}
+
+/**
+ * The frame every screen shares. Deep Orbit carries what is read: the screen's name, its live
+ * readouts and the guided demo. White, below it, carries what is operated.
+ */
+export function Screen({ title, lead, aside, children }: { title: string; lead: string; aside?: ReactNode; children: ReactNode }) {
+  const { series } = useTerminal();
+  return (
+    <>
+      <div className="on-indigo bg-panel text-white">
+        <div className="mx-auto flex max-w-[1680px] flex-wrap items-end justify-between gap-x-12 gap-y-6 px-4 pb-6 pt-6 sm:px-5 sm:pb-7 sm:pt-8">
+          <div className="min-w-0">
+            <h1 className="text-[28px] font-semibold leading-none tracking-[-0.02em]">{title}</h1>
+            <p className="mt-3 max-w-[54ch] text-sm leading-relaxed text-ice max-sm:hidden">{lead}</p>
+          </div>
+          {aside}
+        </div>
+        <DemoGuide />
+      </div>
+      <main id="main" className="mx-auto flex w-full max-w-[1680px] flex-1 flex-col gap-5 px-4 pb-16 pt-5 sm:px-5">
+        {series.error && !series.data && (
+          <Notice tone="alert" title="Cannot load series from Stellar Testnet">{series.error} The page retries on its own.</Notice>
+        )}
+        {children}
+      </main>
+    </>
   );
 }
 
@@ -91,8 +119,9 @@ const TABS = [
 
 function Header() {
   const path = usePathname();
+  const { guard } = useTerminal();
   return (
-    <header className="on-indigo sticky top-0 z-40 bg-orbit text-white">
+    <header className="on-indigo sticky top-0 z-40 bg-night text-white">
       {/* Below sm the four tabs take their own row, so none is clipped behind the wallet button. */}
       <div className="mx-auto flex max-w-[1680px] flex-wrap items-center gap-x-3 px-4 sm:h-14 sm:flex-nowrap sm:gap-x-5 sm:px-5">
         <Link href="/" aria-label="Flint Protocol home" className="-ml-[22px] shrink-0 rounded-sm max-sm:py-2">
@@ -110,6 +139,7 @@ function Header() {
             );
           })}
         </nav>
+        <OracleChip guard={guard.data} />
         <span className="label-caps hidden h-8 items-center gap-2 bg-white/10 px-2.5 text-ice lg:inline-flex">
           <span className="size-1.5 rounded-full bg-apricot [animation:pulse-dot_2.4s_ease-out_infinite]" aria-hidden="true" />
           Stellar Testnet
@@ -211,17 +241,20 @@ const MenuItem = ({ onClick, children }: { onClick: () => void; children: ReactN
 
 // --- Oracle advisory --------------------------------------------------------------
 
-function OracleAdvisory({ guard }: { guard?: GuardView }) {
+/**
+ * A stale feed changes nothing a visitor can do, so it is a chip, not a banner. Each reference
+ * price carries its own state badge, and the Audit screen explains the feeds in full.
+ */
+function OracleChip({ guard }: { guard?: GuardView }) {
   const off = guard?.assets.filter((a) => a.status !== "healthy") ?? [];
   if (off.length === 0) return null;
-  const names = off.map((a) => a.asset).join(" and ");
   const stale = off.every((a) => a.status === "stale");
   return (
-    <Notice tone="warn" title={`${names} reference price is ${stale ? "stale" : "unreliable"} right now`}
-      action={<Link href="/app/audit#oracles" className="shrink-0 text-[13px] font-semibold underline decoration-warn/50 hover:decoration-warn">Feed details</Link>}>
-      {off.some((a) => a.mock) && stale ? "The mock equity feed only updates 14:30 to 21:00 UTC on weekdays. " : ""}
-      Reference prices are advisory. Buying, exercising and reclaiming all work as normal, because settlement never reads an oracle.
-    </Notice>
+    <Link href="/app/audit#oracles" title="Reference prices are advisory. Buying, exercising and reclaiming work as normal, because settlement never reads an oracle."
+      className="label-caps hidden h-8 items-center gap-2 bg-white/10 px-2.5 text-ice transition-colors duration-150 hover:bg-white/20 xl:inline-flex">
+      <span className="size-1.5 bg-warn" aria-hidden="true" />
+      {off.map((a) => a.asset).join(", ")} price {stale ? "stale" : "unreliable"}, advisory only
+    </Link>
   );
 }
 
@@ -255,10 +288,9 @@ const BUY_QTY = UNIT / 2n;
 function DemoGuide() {
   const { wallet } = useWallet();
   const { run, pending } = useTx();
-  const { portfolio, demo, series } = useTerminal();
+  const { portfolio, demo, series, demoHidden, setDemoHidden } = useTerminal();
   const { ready } = useWallet();
   const [flags, setFlags, flagsLoaded] = useStored<DemoFlags>(wallet ? `flint.demo.${wallet.address}` : null, {});
-  const [hidden, setHidden] = useStored<boolean>("flint.demo.hidden", false);
 
   const p = portfolio.data;
   const funded = !!p && p.balances.some((b) => (b.token.symbol === "tJQQQ" || b.token.symbol === "tUSDC") && b.amount > 0);
@@ -307,19 +339,15 @@ function DemoGuide() {
     if (ok) setFlags({ ...flags, exercised: true });
   };
 
-  if (hidden) {
-    return (
-      <button type="button" onClick={() => setHidden(false)} className="self-start text-[13px] font-semibold text-royal underline decoration-line hover:decoration-peri">
-        Show the four-step demo
-      </button>
-    );
-  }
+  if (demoHidden) return null;
 
+  // On Deep Orbit: settled digits white, moving digits a step back.
+  const live = { className: "font-medium text-white", movingClass: "text-haze" };
   const steps = [
     {
       title: "Get test funds",
-      body: funded ? "Your wallet holds test tJQQQ and tUSDC." : "Creates a demo wallet if you have none, then sends 10 tJQQQ, 10,000 tUSDC and XLM for fees.",
-      action: <Button variant="spark" size="sm" busy={pending === "Get test funds"} disabled={!!pending} onClick={getFunds}>{wallet ? "Get test funds" : "Create wallet and fund it"}</Button>,
+      body: "Creates a demo wallet if you have none, then sends 10 tJQQQ, 10,000 tUSDC and XLM for fees.",
+      action: <Button variant="spark" busy={pending === "Get test funds"} disabled={!!pending} onClick={getFunds}>{wallet ? "Get test funds" : "Create wallet and fund it"}</Button>,
     },
     {
       title: "Write a call",
@@ -328,64 +356,68 @@ function DemoGuide() {
         : series.data
           ? "Waiting for a five-minute series. One is created automatically within a minute."
           : "Locks 1 tJQQQ in the five-minute series and lists the option at 20 tUSDC.",
-      action: <Button variant="spark" size="sm" busy={pending === "Write a call"} disabled={!!pending || !demo || !funded} onClick={write}>Lock 1 tJQQQ and list</Button>,
+      action: <Button variant="spark" busy={pending === "Write a call"} disabled={!!pending || !demo || !funded} onClick={write}>Lock 1 tJQQQ and list</Button>,
     },
     {
       title: "Reclaim what decayed",
       body: written && portfolio.data ? (
         <>
-          <LiveNum dp={7} className="font-medium text-orbit" value={() => {
+          <LiveNum dp={7} {...live} value={() => {
             const d = decayMultiplier(elapsed(portfolio.data!, portfolio.at), written.halfLifeSec);
             return written.claimable.collateral + written.lockedCollateral * (1 - d);
           }} /> tJQQQ has unlocked so far and is yours to take back.
         </>
       ) : "As the option decays, the collateral behind the decayed part unlocks to you.",
-      action: <Button variant="spark" size="sm" busy={pending === "Reclaim collateral"} disabled={!!pending || !written} onClick={reclaim}>Reclaim now</Button>,
+      action: <Button variant="spark" busy={pending === "Reclaim collateral"} disabled={!!pending || !written} onClick={reclaim}>Reclaim now</Button>,
     },
     {
-      title: "Buy and exercise",
-      body: flags.exercised
-        ? <>You bought options from the book and exercised them: strike paid, tJQQQ delivered, with no oracle involved.</>
-        : flags.bought && bought
-        ? <>You hold <LiveNum dp={5} className="font-medium text-orbit" value={() => bought.activeLong * decayMultiplier(elapsed(portfolio.data!, portfolio.at), bought.halfLifeSec)} /> options. Exercise pays the strike and delivers tJQQQ, with no oracle involved.</>
+      title: flags.bought ? "Exercise what you bought" : "Buy and exercise",
+      body: flags.bought && bought
+        ? <>You hold <LiveNum dp={5} {...live} value={() => bought.activeLong * decayMultiplier(elapsed(portfolio.data!, portfolio.at), bought.halfLifeSec)} /> options. Exercise pays the strike and delivers tJQQQ, with no oracle involved.</>
         : ask
-          ? <>Buys {trim(toNumber(buyQty), 2)} options at {num(ask.price)} tUSDC each from the book, then exercises them for tJQQQ at the 500 tUSDC strike.</>
+          ? <>Buys {trim(toNumber(buyQty), 2)} options at {num(ask.price)} tUSDC each from the book. Then you exercise them for tJQQQ at the 500 tUSDC strike.</>
           : "Buys half an option from the book, then exercises it physically.",
       action: flags.bought
-        ? <Button variant="spark" size="sm" busy={pending === "Exercise"} disabled={!!pending || !bought} onClick={exercise}>Exercise</Button>
-        : <Button variant="spark" size="sm" busy={!!pending && pending.startsWith("Buy")} disabled={!!pending || !ask} onClick={buy}>{ask ? buyLabel : book.data ? "Waiting for an ask" : "Reading the book"}</Button>,
+        ? <Button variant="spark" busy={pending === "Exercise"} disabled={!!pending || !bought} onClick={exercise}>Exercise</Button>
+        : <Button variant="spark" busy={!!pending && pending.startsWith("Buy")} disabled={!!pending || !ask} onClick={buy}>{ask ? buyLabel : book.data ? "Waiting for an ask" : "Reading the book"}</Button>,
     },
   ];
+  const now = steps[current];
 
   return (
-    <section aria-labelledby="demo-title" className="border border-line bg-white">
-      <div className={cx("flex items-start justify-between gap-3 px-5 pt-4 sm:items-center", current === -1 && "max-sm:pb-4")}>
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <h2 id="demo-title" className="label-caps flex items-center gap-2.5"><span aria-hidden="true" className="size-[5px] bg-coral" />The whole lifecycle in four steps</h2>
-          {current === -1 ? <Badge tone="ok">Complete</Badge> : current >= 0 && <span className="text-[13px] text-muted">Step {current + 1} of 4, on live Testnet contracts</span>}
+    <section aria-labelledby="demo-title" className="border-t border-dotted border-white/25">
+      <div className="mx-auto flex max-w-[1680px] flex-wrap items-center gap-x-6 gap-y-3 px-4 py-4 sm:px-5">
+        <ol aria-label="Guided demo steps" className="flex items-center gap-1.5">
+          {steps.map((step, i) => {
+            const state = done[i] ? "done" : i === current ? "current" : "todo";
+            return (
+              <li key={i} title={step.title} aria-current={state === "current" ? "step" : undefined}
+                className={cx("num grid size-6 place-items-center text-xs font-semibold transition-colors duration-300",
+                  state === "done" ? "bg-white/15 text-white" : state === "current" ? "bg-spark text-orbit" : "border border-white/25 text-haze")}>
+                {state === "done" ? <Icon.check className="size-3.5" /> : i + 1}
+                <span className="sr-only">{step.title}{state === "done" && " (done)"}</span>
+              </li>
+            );
+          })}
+        </ol>
+        <div className="min-w-0 flex-1 basis-80">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1.5">
+            <h2 id="demo-title" className="text-sm font-semibold">{now ? now.title : current === -1 ? "You ran the whole lifecycle" : "The whole lifecycle in four steps"}</h2>
+            <p className="label-caps text-haze">{now ? `Guided demo, step ${current + 1} of 4` : "Guided demo"}</p>
+          </div>
+          <p className={cx("mt-1.5 max-w-[86ch] text-[13px] leading-relaxed text-ice", !now && "max-sm:hidden")}>
+            {now ? now.body : current === -1
+              ? "You wrote a call, reclaimed what decayed, then bought options and exercised them: strike paid, tJQQQ delivered, no oracle read. All of it on live Testnet contracts."
+              : "Fund a wallet, write a call, reclaim what decays, then buy and exercise, on live Testnet contracts."}
+          </p>
         </div>
-        <button type="button" onClick={() => setHidden(true)} className="shrink-0 text-[13px] font-medium text-muted underline decoration-line hover:text-orbit">Hide</button>
+        {now ? now.action : current === -1 && (
+          <Link href="/app/portfolio" className={cx(buttonClass("glass"), "group")}>
+            See your positions <Icon.arrowRight className="transition-transform duration-200 group-hover:translate-x-0.5" />
+          </Link>
+        )}
+        <button type="button" onClick={() => setDemoHidden(true)} className="label-caps -mx-1 h-8 px-1 text-haze transition-colors duration-150 hover:text-white">Hide</button>
       </div>
-      <ol className={cx("mt-4 grid gap-px overflow-hidden rounded-b-md border-t border-line bg-line md:grid-cols-2 xl:grid-cols-4", current === -1 && "max-sm:hidden")}>
-        {steps.map((step, i) => {
-          const state = done[i] ? "done" : i === current ? "current" : "todo";
-          return (
-            <li key={step.title} aria-current={state === "current" ? "step" : undefined}
-              className={cx("flex flex-col gap-2.5 px-5 py-4 transition-colors duration-300", state === "current" ? "bg-[#fff8f4]" : "bg-white max-sm:hidden")}>
-              <div className="flex items-center gap-2.5">
-                <span className={cx("num grid size-6 place-items-center text-xs font-semibold",
-                  state === "done" ? "bg-orbit text-white" : state === "current" ? "bg-spark text-orbit" : "border border-line text-muted")}>
-                  {state === "done" ? <Icon.check className="size-3.5" /> : i + 1}
-                </span>
-                <h3 className={cx("text-sm font-semibold", state === "todo" && "text-muted")}>{step.title}</h3>
-                {state === "done" && <span className="sr-only">(done)</span>}
-              </div>
-              <p className="text-[13px] leading-relaxed text-muted sm:min-h-[3.75rem]">{step.body}</p>
-              {state === "current" && <div>{step.action}</div>}
-            </li>
-          );
-        })}
-      </ol>
     </section>
   );
 }

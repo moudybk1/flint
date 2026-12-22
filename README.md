@@ -23,7 +23,7 @@ pnpm demo
 Open the address Next.js prints, normally <http://localhost:3000> (it picks the next free port if 3000 is taken).
 
 - `/` is the landing page. Its chrome emblem and every figure on it are live reads from Testnet.
-- `/app` is the terminal. A banner walks through the whole lifecycle in four clicks:
+- `/app` is the terminal. A strip under each screen's title walks through the whole lifecycle in four clicks, showing one step and its one button at a time:
 
 | Step | What happens on chain |
 | --- | --- |

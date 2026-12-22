@@ -3,14 +3,16 @@
 import { useRef, useState } from "react";
 
 import { CHART, CoverageChart, Legend } from "@/components/charts";
-import { Badge, cx, Empty, ExternalLink, Notice, OracleBadge, Panel, PanelHead, Row, Skeleton, StatusBadge } from "@/components/ui";
+import { Badge, cx, Empty, ExternalLink, Notice, OracleBadge, Panel, PanelHead, Row, Skeleton, Stat, StatusBadge } from "@/components/ui";
 import { useApi } from "@/lib/client";
 import { contractUrl, CONTRACTS, DEPLOYMENT, txUrl } from "@/lib/deployment";
 import { describeEvent } from "@/lib/events";
 import { ago, duration, num, pct, shortAddress, trim } from "@/lib/format";
 import type { ProtocolEvent, SeriesView, SolvencyView } from "@/lib/types";
 
-import { useTerminal } from "../terminal";
+import { Screen, useTerminal } from "../terminal";
+
+const LEAD = "Every claim is backed by collateral in its own series’ vault. These figures are read from the contracts every few seconds, not reported by us.";
 
 const TH = "px-3 py-3 text-right font-semibold first:pl-5 first:text-left last:pr-5 last:text-left";
 const TD = "px-3 py-3.5 text-right first:pl-5 first:text-left last:pr-5 last:text-left";
@@ -37,30 +39,32 @@ export default function AuditPage() {
 
   if (!live) {
     return (
-      <div className="flex flex-col gap-5" aria-busy="true" aria-label="Loading the audit">
-        <Skeleton className="h-20 w-full" />
-        <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+      <Screen title="Solvency audit" lead={LEAD}>
+        <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]" aria-busy="true" aria-label="Loading the audit">
           <Panel className="p-5"><Skeleton className="h-72 w-full" /></Panel>
           <Panel className="p-5"><Skeleton className="h-72 w-full" /></Panel>
         </div>
-      </div>
+      </Screen>
     );
   }
   const covered = live.filter((s) => s.solvent).length;
 
   return (
-    <div className="flex flex-col gap-5">
-      {covered === live.length ? (
-        <Notice tone="ok" title={`All ${live.length} series hold enough collateral to pay every claim`}>
-          Read from each series’ on-chain audit a few seconds ago. Coverage compares what the vault holds with live option claims plus collateral writers have not reclaimed yet.
-        </Notice>
-      ) : (
+    <Screen title="Solvency audit" lead={LEAD}
+      aside={live.length > 0 && (
+        <dl className="flex flex-wrap gap-x-10 gap-y-4">
+          <Stat label="Series fully covered">{covered} of {live.length}</Stat>
+          <Stat label="Lowest coverage">{pct(Math.min(...live.map((s) => s.solvencyRatio)))}</Stat>
+          <Stat label="Paused by a clawback">{live.filter((s) => s.status === "clawback_paused").length}</Stat>
+        </dl>
+      )}>
+      {covered < live.length && (
         <Notice tone="alert" title={`${live.length - covered} of ${live.length} series report a shortfall`}>Open the series below for the figures.</Notice>
       )}
 
       <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
         <Panel>
-          <PanelHead title="Solvency by series" hint="Amounts are in each series’ collateral token." />
+          <PanelHead title="Solvency by series" hint="Coverage compares what a vault holds with live option claims plus collateral writers have not reclaimed yet. Amounts are in each series’ collateral token." />
           <div className="relative overflow-x-auto">
             <table className="w-full min-w-[680px] border-collapse text-sm">
               <thead>
@@ -181,7 +185,7 @@ export default function AuditPage() {
           )}
         </Panel>
       </div>
-    </div>
+    </Screen>
   );
 }
 
@@ -194,13 +198,13 @@ function SeriesAudit({ s }: { s: SeriesView }) {
   const plot = a ?? lastPlot.current;
   const unit = s.collateral.symbol;
   return (
-    <Panel aria-labelledby="audit-title">
-      <header className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
-        <h2 id="audit-title" className="num text-[15px] font-semibold">{s.ticker} <span className="font-sans font-normal text-muted">vault</span></h2>
-        <ExternalLink href={contractUrl(CONTRACTS.market)} className="text-xs text-royal">Market contract</ExternalLink>
-      </header>
-      <div className="on-indigo mx-3 rounded-md bg-orbit p-5 text-white">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="flex min-w-0 flex-col gap-5">
+      <section aria-labelledby="audit-title" className="on-indigo bg-night p-5 text-white">
+        <header className="flex flex-wrap items-baseline justify-between gap-3">
+          <h2 id="audit-title" className="num text-xl font-semibold leading-none">{s.ticker} <span className="font-sans text-sm font-normal text-ice">vault</span></h2>
+          <ExternalLink href={contractUrl(CONTRACTS.market)} className="text-xs text-ice">Market contract</ExternalLink>
+        </header>
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
           <Legend items={[
             { color: CHART.strong, label: "Vault holds", dashed: true },
             { color: CHART.live, label: "Live option claims" },
@@ -217,7 +221,8 @@ function SeriesAudit({ s }: { s: SeriesView }) {
             </p>
           ) : <CoverageChart history={plot.history} unit={unit} />}
         </div>
-      </div>
+      </section>
+      <Panel>
       {a ? (
         <dl className="divide-y divide-line px-5 py-2">
           <Row label="Vault holds">{num(a.vaultBalance, 7)} {unit}</Row>
@@ -235,7 +240,8 @@ function SeriesAudit({ s }: { s: SeriesView }) {
           {a.collateralFactor < 1 && <Row label="Payout per claim after clawback">{num(a.collateralFactor, 4)}</Row>}
         </dl>
       ) : <div className="p-5">{audit.error ? <Notice tone="alert" title="The audit did not load">{audit.error}</Notice> : <Skeleton className="h-40 w-full" />}</div>}
-    </Panel>
+      </Panel>
+    </div>
   );
 }
 

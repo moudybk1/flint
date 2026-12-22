@@ -45,6 +45,8 @@ const BUTTON = {
     solid: "bg-royal text-white hover:bg-orbit disabled:bg-line disabled:text-muted",
     outline: "border border-line bg-white text-orbit hover:border-peri hover:bg-mist disabled:bg-mist disabled:text-muted disabled:hover:border-line",
     ghost: "text-royal hover:bg-royal/8 disabled:text-muted disabled:hover:bg-transparent",
+    // The secondary action on a Deep Orbit surface.
+    glass: "bg-white/10 text-white hover:bg-white/20 disabled:text-haze disabled:hover:bg-white/10",
   },
 };
 
@@ -126,6 +128,16 @@ export function PanelHead({ title, hint, children }: { title: string; hint?: Rea
       </div>
       {children}
     </header>
+  );
+}
+
+/** A readout on a Deep Orbit surface: caps label over a mono figure. Goes inside a `<dl>`. */
+export function Stat({ label, children, big }: { label: string; children: ReactNode; big?: boolean }) {
+  return (
+    <div className="min-w-0">
+      <dt className="label-caps text-haze">{label}</dt>
+      <dd className={cx("num mt-2 leading-none text-white", big ? "text-2xl font-medium" : "text-lg")}>{children}</dd>
+    </div>
   );
 }
 
