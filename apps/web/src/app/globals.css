@@ -146,16 +146,16 @@
     linear-gradient(
       180deg,
       #f7f8fc 0rem,
-      var(--dusk-1) 5rem,
-      var(--dusk-2) 10rem,
-      var(--dusk-3) 15rem,
-      var(--dusk-4) 19.5rem,
-      var(--dusk-5) 23rem,
-      var(--dusk-6) 26rem,
-      var(--dusk-7) 29rem,
-      var(--dusk-8) 31.5rem,
-      #312e81 34rem,
-      #1e1b4b 56rem
+      var(--dusk-1) 4rem,
+      var(--dusk-2) 8rem,
+      var(--dusk-3) 12.5rem,
+      var(--dusk-4) 17rem,
+      var(--dusk-5) 19.5rem,
+      var(--dusk-6) 21.5rem,
+      var(--dusk-7) 23.5rem,
+      var(--dusk-8) 25rem,
+      #312e81 27rem,
+      #1e1b4b 46rem
     );
 }
 /* A dark dome over a lit horizon: the far edge of the ellipse is the light plateau, so the
@@ -166,14 +166,14 @@
     radial-gradient(
       ellipse 135% 105% at 50% -8%,
       #1e1b4b 0%,
-      #1e1b4b 42%,
-      #312e81 56%,
-      var(--dusk-8) 63%,
-      var(--dusk-7) 70%,
-      var(--dusk-6) 77%,
-      var(--dusk-5) 83%,
-      var(--dusk-4) 89%,
-      var(--dusk-3) 95%,
+      #1e1b4b 54%,
+      #312e81 68%,
+      var(--dusk-8) 73%,
+      var(--dusk-7) 78%,
+      var(--dusk-6) 83%,
+      var(--dusk-5) 87.5%,
+      var(--dusk-4) 92%,
+      var(--dusk-3) 96%,
       var(--dusk-2) 100%
     );
 }

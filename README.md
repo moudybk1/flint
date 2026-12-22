@@ -12,7 +12,7 @@ Built for Stellar Hacks: Full Orbit. The contracts are deployed on **Stellar Tes
 
 | Market | Trade | Solvency audit |
 | --- | --- | --- |
-| ![Market screen: the series table beside a live decay curve](docs/terminal-market.jpg) | ![Trade screen: the buy ticket beside the order book](docs/terminal-trade.jpg) | ![Audit screen: coverage per series and the vault behind one of them](docs/terminal-audit.jpg) |
+| ![Market screen: the list of options beside a live decay curve](docs/terminal-market.jpg) | ![Trade screen: the buy ticket, what happens next, and the options for sale](docs/terminal-trade.jpg) | ![Audit screen: coverage per series and the vault behind one of them](docs/terminal-audit.jpg) |
 
 > Testnet only. The tokens are test tokens with no value and the contracts have not been audited.
 
@@ -29,7 +29,7 @@ pnpm demo
 Open the address Next.js prints, normally <http://localhost:3000> (it picks the next free port if 3000 is taken).
 
 - `/` is the landing page. Its chrome emblem and every figure on it are live reads from Testnet.
-- `/app` is the terminal. A strip under each screen's title walks through the whole lifecycle in four clicks, showing one step and its one button at a time:
+- `/app` is the terminal. A strip under each screen's title names the four steps of an option's life (fund, write, reclaim, exercise) and walks through them one button at a time:
 
 | Step | What happens on chain |
 | --- | --- |
@@ -116,8 +116,8 @@ The clawback drill on series #4 is two more: the issuer's clawback [`2ef33aec104
 
 `apps/web` is one Next.js 15 app.
 
-- **Landing** (`/`): laid out after the SharpLink reference. A chrome emblem rendered in WebGL and bound to the live demo series (its coral strip shortens as the claim decays), a decay chart you can drag through time, a sticky list of the five guarantees, the live vault table, the clawback drill and an FAQ.
-- **Terminal** (`/app`): Market (decay curve and payoff at exercise for each series), Trade and write, Portfolio and reclaim, Solvency and safety audit.
+- **Landing** (`/`): laid out after the SharpLink reference. A chrome emblem rendered in WebGL and bound to the live demo series (its coral strip shortens as the claim decays), a decay chart you can drag through time, what a buyer and a writer each pay, get and risk, a sticky list of the five guarantees, the clawback drill with the live vault table, and an FAQ.
+- **Terminal** (`/app`): Market (pick an option and see its decay curve, with a glossary), Trade and write (the ticket, what the next three halvings and an exercise would do, and the offers), Portfolio and reclaim, Solvency and safety audit. Options are named in words, such as "tJQQQ call at 500", with the ticker and series id beside them.
 - **API** (`/api/v1`): chain reads shaped for the UI, plus an index in SQLite (`node:sqlite`, stored in `apps/web/.data/flint.db`). Reads are cached for four seconds; an older one is still served for up to thirty more while a fresh read loads behind it, so pages never wait on the chain for data they already have. Every view carries its chain timestamp, so decaying figures stay exact, and the cache is dropped after each transaction.
 
 | Endpoint | Returns |

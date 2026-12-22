@@ -19,7 +19,7 @@ import { Sculpture } from "@/components/sculpture";
 import { CHART, cx, Icon } from "@/components/ui";
 import { decayMultiplier, halfLifeWords } from "@/lib/decay-math";
 import { CONTRACTS, contractUrl, DEPLOYMENT, txUrl } from "@/lib/deployment";
-import { ago, duration, num, pct, tickTime, trim } from "@/lib/format";
+import { ago, duration, num, pct, seriesName, tickTime, trim } from "@/lib/format";
 import { elapsed, LiveNum, LiveText, onFrame, usePoll } from "@/lib/live";
 import type { SeriesStatus, SeriesView } from "@/lib/types";
 
@@ -34,7 +34,8 @@ const LOGO: Record<Tone, string> = {
 const SHELL = "px-4 sm:px-6 lg:px-7";
 const LABEL = "text-[11px] font-medium uppercase leading-none tracking-[0.09em]";
 const H2 = "text-[clamp(2.5rem,4.72vw,4.75rem)] leading-[1.04] tracking-[-0.032em]";
-const CHIP = cx(LABEL, "inline-flex h-8 items-center whitespace-nowrap px-2.5 backdrop-blur-md transition-colors duration-200 lg:h-[26px]");
+const CHIP = cx(LABEL, "inline-flex h-8 items-center whitespace-nowrap px-3 backdrop-blur-md transition-colors duration-200");
+const BIG = "inline-flex h-12 grow items-center whitespace-nowrap px-5 text-[13px] font-semibold uppercase leading-none tracking-[0.07em] backdrop-blur-md transition-colors duration-200";
 const GHOST: Record<Tone, string> = {
   dark: "bg-white/10 text-white hover:bg-white/20 group-hover:bg-white/20",
   light: "bg-orbit/[0.07] text-orbit hover:bg-orbit/[0.14] group-hover:bg-orbit/[0.14]",
@@ -77,15 +78,15 @@ function useMotion(scope: RefObject<HTMLElement | null>, build: () => void | (()
 // --- Parts ------------------------------------------------------------------------
 
 /** The arrow square that closes a chip. The arrow leaves and re-enters on hover. */
-const Arrow = ({ className }: { className?: string }) => (
-  <span aria-hidden="true" className={cx("relative grid size-8 shrink-0 place-items-center overflow-hidden backdrop-blur-md transition-colors duration-200 lg:size-[26px]", className)}>
-    <Icon.arrowRight className="size-3.5 transition-transform duration-500 ease-expo group-hover:translate-x-7" />
-    <Icon.arrowRight className="absolute size-3.5 -translate-x-7 transition-transform duration-500 ease-expo group-hover:translate-x-0" />
+const Arrow = ({ className, big }: { className?: string; big?: boolean }) => (
+  <span aria-hidden="true" className={cx("relative grid shrink-0 place-items-center overflow-hidden backdrop-blur-md transition-colors duration-200", big ? "size-12" : "size-8", className)}>
+    <Icon.arrowRight className="size-3.5 transition-transform duration-500 ease-expo group-hover:translate-x-9" />
+    <Icon.arrowRight className="absolute size-3.5 -translate-x-9 transition-transform duration-500 ease-expo group-hover:translate-x-0" />
   </span>
 );
 
 /** A chip link. `tone` is the surface it sits on. */
-function Action({ href, children, tone = "dark", solid = false, spark = solid, arrow = true, className }: {
+function Action({ href, children, tone = "dark", solid = false, spark = solid, arrow = true, big = false, className }: {
   href: string;
   children: ReactNode;
   tone?: Tone;
@@ -94,13 +95,15 @@ function Action({ href, children, tone = "dark", solid = false, spark = solid, a
   /** Coral arrow square. */
   spark?: boolean;
   arrow?: boolean;
+  /** The size for the one choice a section asks for. */
+  big?: boolean;
   className?: string;
 }) {
   const external = href.startsWith("http");
   const body = (
     <>
-      <span className={cx(CHIP, solid ? SOLID[tone] : GHOST[tone])}>{children}</span>
-      {arrow && <Arrow className={spark ? "bg-coral text-orbit group-hover:bg-apricot" : GHOST[tone]} />}
+      <span className={cx(big ? BIG : CHIP, solid ? SOLID[tone] : GHOST[tone])}>{children}</span>
+      {arrow && <Arrow big={big} className={spark ? "bg-coral text-orbit group-hover:bg-apricot" : GHOST[tone]} />}
       {external && <span className="sr-only"> (opens in a new tab)</span>}
     </>
   );
@@ -141,8 +144,6 @@ const GLYPHS = {
   halve: <><circle cx="32" cy="32" r="21" /><path d="M32 11v42M32 21a11 11 0 0 1 0 22" /></>,
   release: <><circle cx="32" cy="32" r="8" /><path d="M3 32h15M46 32h15M10 25l-7 7 7 7M54 25l7 7-7 7" /></>,
   premium: <><circle cx="24" cy="32" r="15" /><circle cx="40" cy="32" r="15" /></>,
-  unlock: <><rect x="14" y="28" width="36" height="24" /><path d="M22 28v-8a10 10 0 0 1 19-4" /><circle cx="32" cy="40" r="4" /></>,
-  floor: <path d="M8 10v44h48M8 42h22l22-28" />,
   deliver: <><rect x="6" y="22" width="20" height="20" /><rect x="38" y="22" width="20" height="20" /><path d="M24 12h16l-4-4M40 52H24l4 4" /></>,
 };
 
@@ -212,12 +213,6 @@ export function Landing() {
         gsap.fromTo(el.children, { clipPath: "inset(0% 0% 100% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: 1.8, ease: "expo.out", stagger: 0.12, scrollTrigger: { trigger: el, start: "top 85%", once: true } });
       });
     });
-    // The statement is read in by the scroll, a word at a time.
-    onArrive("[data-words]", () => {
-      const split = SplitText.create("[data-words]", { type: "words" });
-      gsap.fromTo(split.words, { opacity: 0.3 }, { opacity: 1, ease: "none", stagger: 0.1, scrollTrigger: { trigger: "[data-words]", start: "top 80%", end: "top 24%", scrub: 0.5 } });
-    });
-
     // Live rows arrive after the first layout; keep the scroll positions honest.
     // Deferred, because refreshing inside the observer callback would resize what it observes.
     let height = root.current?.offsetHeight ?? 0;
@@ -246,10 +241,9 @@ export function Landing() {
       <main>
         <Hero live={live} share={share} scatter={scatter} />
         <Mechanism />
+        <Sides live={live} />
         <Guarantees />
         <Interlude />
-        <Statement />
-        <Sides live={live} />
         <Proof live={live} />
         <Faq />
       </main>
@@ -260,7 +254,7 @@ export function Landing() {
 
 // --- Header -----------------------------------------------------------------------
 
-const NAV = [["#mechanism", "Mechanism"], ["#guarantees", "Guarantees"], ["#sides", "Writers & buyers"], ["#proof", "Proof"], ["#faq", "FAQ"]];
+const NAV = [["#mechanism", "How it works"], ["#sides", "Buy or write"], ["#guarantees", "Safety"], ["#proof", "Proof"], ["#faq", "FAQ"]];
 
 function Header() {
   // The header has no surface of its own: it takes its ink from whatever block is under it.
@@ -285,8 +279,8 @@ function Header() {
   }, []);
   return (
     <header className={cx("fixed inset-x-0 top-0 z-40", tone === "dark" && "on-indigo")}>
-      {/* No surface, only a blur that fades out downwards: what scrolls under the header dissolves instead of colliding with it. */}
-      <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-24 backdrop-blur-md [mask-image:linear-gradient(180deg,black_0%,black_45%,transparent_100%)]" />
+      {/* A blur with a thin wash of the tone's own surface, fading out downwards: what scrolls under the header dissolves, and a dark panel on a light section cannot swallow the ink. */}
+      <div aria-hidden="true" className={cx("pointer-events-none absolute inset-x-0 top-0 -z-10 h-24 backdrop-blur-md transition-colors duration-300", tone === "light" ? "bg-mist/75" : "bg-orbit/40", "[mask-image:linear-gradient(180deg,black_0%,black_45%,transparent_100%)]")} />
       <div className={cx(SHELL, "flex h-14 items-center justify-between gap-4")}>
         <Link href="/" aria-label="Flint Protocol, home" className="enter relative -ml-[22px] block aspect-[1600/480] h-10 shrink-0">
           {(["dark", "light"] as const).map((t) => (
@@ -295,7 +289,7 @@ function Header() {
         </Link>
         <nav aria-label="Page sections" className="enter flex gap-px" style={i(1)}>
           {NAV.map(([href, label]) => <a key={href} href={href} className={cx(CHIP, GHOST[tone], "max-lg:hidden")}>{label}</a>)}
-          <Action href="/app" tone={tone} spark>Launch terminal</Action>
+          <Action href="/app" tone={tone} spark>Open the app</Action>
         </nav>
       </div>
     </header>
@@ -328,18 +322,22 @@ function Hero({ live, share, scatter }: { live: Live; share: () => number; scatt
             <span className="block overflow-hidden pb-[0.14em]"><span className="enter-rise">Perpetual RWA Options.</span></span>
             <span className="-mt-[0.14em] block overflow-hidden pb-[0.14em]"><span className="enter-rise" style={i(1)}>Zero Liquidations.</span></span>
           </h1>
-          <div className="enter mt-6 flex flex-col items-start gap-px lg:mt-8" style={i(4)}>
-            <Action href="/app" solid>Launch the terminal</Action>
-            <Action href="#mechanism" arrow={false}>See how decay works</Action>
+          <p className="enter mt-5 max-w-[31rem] text-pretty text-[clamp(1.0625rem,1.4vw,1.25rem)] leading-[1.4] tracking-[-0.01em] text-ice md:max-lg:max-w-[42vw] lg:mt-6" style={i(3)}>
+            The right to buy or sell a tokenized asset at a fixed price, with no expiry date. It halves on a clock instead, and the collateral behind it goes back to its writer.
+          </p>
+          <div className="enter mt-7 flex flex-wrap items-start gap-2 lg:mt-8" style={i(4)}>
+            <Action href="/app" solid big>Try the live demo</Action>
+            <Action href="#mechanism" arrow={false} big>How it works</Action>
           </div>
+          <p className="enter mt-4 text-pretty text-[13px] leading-relaxed text-ice md:max-lg:max-w-[42vw]" style={i(5)}>Four steps on Stellar Testnet, about a minute. No wallet needed, no real funds.</p>
         </div>
 
         {/* The object. It hangs right of centre from tablet width up; on a phone it sits in the flow. */}
-        <div data-hero-stage className="relative -mx-[4%] mt-6 h-[min(108vw,60svh)] w-[108%] md:absolute md:left-[75%] md:top-[47%] md:mx-0 md:mt-0 md:aspect-square md:h-[min(84svh,54vw)] md:w-auto md:-translate-x-1/2 md:-translate-y-1/2">
+        <div data-hero-stage className="relative -mx-[4%] mt-4 h-[min(108vw,54svh)] w-[108%] md:absolute md:left-[75%] md:top-[47%] md:mx-0 md:mt-0 md:aspect-square md:h-[min(84svh,54vw)] md:w-auto md:-translate-x-1/2 md:-translate-y-1/2">
           <Sculpture share={share} turn={() => scatter.current * 0.3} className="absolute inset-0 size-full"
             label="The Flint emblem as a chrome instrument: two orbit rings about a four-point spark. The coral strip in the outer ring runs along the share of the option that is still a live claim; the periwinkle strip in the inner ring runs along the share unlocked to its writer." />
           <div className="absolute inset-x-[4%] bottom-0 grid grid-cols-2 gap-px md:static md:block">
-            <Tag label="Live claim" swatch="bg-coral" className="md:left-[66%] md:top-[9%]" style={i(8)}>
+            <Tag label="Still live" swatch="bg-coral" className="md:left-[66%] md:top-[9%]" style={i(8)}>
               {d ? <LiveNum dp={4} suffix="%" movingClass="text-haze" value={() => share() * 100} /> : "…"}
             </Tag>
             <Tag label="Unlocked to writers" swatch="bg-[#8b93ff]" className="md:right-[80%] md:top-[80%]" style={i(10)}>
@@ -349,28 +347,21 @@ function Hero({ live, share, scatter }: { live: Live; share: () => number; scatt
         </div>
 
         <div data-hero-foot className="relative z-10 mt-8 grid items-end gap-x-7 gap-y-8 md:mt-auto md:grid-cols-2 lg:grid-cols-3">
-          <div className="enter md:max-lg:hidden" style={i(5)}>
-            <p className={LABEL}>Live on</p>
-            <p className="mt-3 text-[19px] leading-none tracking-[-0.01em]">Stellar Testnet</p>
-          </div>
-          <p className="enter max-w-[26rem] text-[clamp(1.0625rem,1.4vw,1.25rem)] leading-[1.3] tracking-[-0.01em] max-md:order-first" style={i(6)}>
-            Liquidation-free perpetual options for Stellar RWAs. 100% physically backed, zero margin, zero oracle settlement risk.
-          </p>
-          <Link href={d ? `/app/trade?series=${d.id}` : "/app/trade"} aria-label={d ? `Trade the live series ${d.ticker}` : "Open the trading terminal"}
-            className="enter group relative block bg-orbit/50 p-4 backdrop-blur-md transition-colors duration-300 hover:bg-orbit/70 lg:ml-auto lg:w-full lg:max-w-[27rem]" style={i(7)}>
+          <Link href={d ? `/app/trade?series=${d.id}` : "/app/trade"} aria-label={d ? `Trade the live option, ${seriesName(d)}` : "Open the trading screen"}
+            className="enter group relative block bg-orbit/50 p-4 backdrop-blur-md transition-colors duration-300 hover:bg-orbit/70 md:col-start-2 lg:col-start-3" style={i(7)}>
             <Marker className="absolute -left-px -top-px" />
             <span className="flex items-center justify-between gap-4">
               <span className={cx(LABEL, "flex items-center gap-2")}>
                 <span className="size-1.5 rounded-full bg-apricot [animation:pulse-dot_2.4s_ease-out_infinite]" />
-                Live series
+                Live on Testnet
               </span>
               <span className={cx(LABEL, "text-ice")}><LiveText value={() => (d ? `Read ${ago(elapsed(d, live.at))}` : "Reading Testnet")} /></span>
             </span>
             <span className="mt-5 flex items-end justify-between gap-4">
               <span>
-                <span className="num block text-[17px] leading-none">{d ? <>{d.ticker} <span className="text-haze">#{d.id}</span></> : "…"}</span>
+                <span className="block text-[19px] leading-none tracking-[-0.01em]">{d ? seriesName(d) : "…"}</span>
                 <span className="mt-3 block text-[13px] leading-snug text-ice">
-                  {d ? <>Halves every {halfLifeWords(d.halfLifeSec)}, next in <LiveText className="num text-white" value={nextHalving} />. {d.bestAsk === null ? "No asks resting." : <>Best ask <span className="num text-white">{num(d.bestAsk)} {d.quote.symbol}</span>.</>}</> : "Reading the contracts on Testnet."}
+                  {d ? <>Halves every {halfLifeWords(d.halfLifeSec)}, next in <LiveText className="num text-white" value={nextHalving} />. {d.bestAsk === null ? "None for sale right now." : <>For sale from <span className="num text-white">{num(d.bestAsk)} {d.quote.symbol}</span>.</>}</> : "Reading the contracts on Testnet."}
                 </span>
               </span>
               <Arrow className="bg-white/10 text-white group-hover:bg-coral group-hover:text-orbit" />
@@ -389,11 +380,11 @@ const curve = (f: (t: number) => number) =>
   Array.from({ length: 101 }, (_, n) => `${n ? "L" : "M"}${n} ${(100 - f((SPAN * n) / 100) * 100).toFixed(2)}`).join("");
 const LIVE_CURVE = curve((t) => 2 ** -t);
 const UNLOCKED_CURVE = curve((t) => 1 - 2 ** -t);
-const UNITS = [{ sec: 604_800, label: "7-day series" }, { sec: 300, label: "5-minute demo" }];
+const UNITS = [{ sec: 604_800, label: "Halves every 7 days" }, { sec: 300, label: "Every 5 minutes" }];
 const STEPS: { title: string; body: string; glyph: keyof typeof GLYPHS }[] = [
-  { title: "Write", glyph: "lock", body: "Lock one tJQQQ and mint one call against it. The collateral is in the vault before the option exists." },
-  { title: "Sell", glyph: "book", body: "List it on the on-chain ask book. The premium is yours the moment a buyer fills." },
-  { title: "Halve", glyph: "halve", body: "Every half-life the option halves, and the collateral behind that half unlocks to you." },
+  { title: "Write", glyph: "lock", body: "Lock one tJQQQ in a vault and get one option on it. The asset is in the vault before the option exists." },
+  { title: "Sell", glyph: "book", body: "Name your price on the on-chain book. The money is yours the moment a buyer pays." },
+  { title: "Halve", glyph: "halve", body: "Every half-life the option halves, and the asset behind the lost half unlocks to you." },
   { title: "Reclaim or exercise", glyph: "release", body: "Take back what has unlocked. The holder can pay the strike for what is still live, any day." },
 ];
 
@@ -427,34 +418,34 @@ function Mechanism() {
   return (
     <section ref={scope} id="mechanism" data-tone="light" className="bg-sky relative">
       <Guides tone="light" />
-      <div className={cx(SHELL, "relative grid gap-x-7 gap-y-10 pb-5 pt-24 lg:min-h-[max(100svh,780px)] lg:grid-cols-3 lg:pt-[4.5rem]")}>
-        <div className="flex flex-col justify-between gap-10 lg:pb-8 lg:pt-10">
-          <div>
-            <Marker />
-            <h2 data-split className={cx(H2, "mt-6")}>Half-life, not expiry.</h2>
-          </div>
-          <p data-reveal className="max-w-[25rem] text-[15px] leading-relaxed text-orbit/80">
-            A Flint option has no expiry date. It loses half of what is left every half-life, and whatever has decayed is collateral its writer can take back at any moment.
-          </p>
+      <div className={cx(SHELL, "relative grid gap-x-7 gap-y-8 pb-16 pt-20 lg:min-h-[max(100svh,780px)] lg:grid-cols-3 lg:grid-rows-[auto_minmax(0,1fr)] lg:gap-y-9 lg:pt-20")}>
+        <div className="lg:col-span-2">
+          <Marker />
+          <h2 data-split className={cx(H2, "mt-6")}>Half-life, not expiry.</h2>
         </div>
+        <p data-reveal className="max-w-[27rem] self-end text-pretty text-base leading-relaxed text-orbit/80">
+          Ordinary options die on a date. A Flint option loses half of what is left every half-life, and its writer can take back the collateral behind the lost half at any moment.
+        </p>
 
-        <div data-reveal className="on-indigo bg-panel flex flex-col p-4 text-white lg:p-5">
-          <dl className="grid grid-cols-2 border-b border-dotted border-white/25 pb-4">
-            <div>
-              <dt className={cx(LABEL, "flex items-center gap-2 text-ice")}><span className="size-[7px]" style={{ background: CHART.live }} />Live claim</dt>
-              <dd className="mt-3.5 text-[clamp(1.75rem,2.5vw,2.75rem)] leading-none tracking-[-0.03em]">{pct(liveShare)}</dd>
-            </div>
-            <div className="border-l border-dotted border-white/25 pl-4">
-              <dt className={cx(LABEL, "flex items-center gap-2 text-ice")}><span className="size-[7px]" style={{ background: CHART.unlocked }} />Unlocked</dt>
-              <dd className="mt-3.5 text-[clamp(1.75rem,2.5vw,2.75rem)] leading-none tracking-[-0.03em]">{pct(1 - liveShare)}</dd>
-            </div>
+        <div data-reveal className="on-indigo bg-panel flex flex-col p-4 text-white lg:col-span-2 lg:p-6">
+          <dl className="grid grid-cols-2 gap-y-5 border-b border-dotted border-white/25 pb-5 sm:grid-cols-3">
+            {[
+              { label: "Still live", color: CHART.live, value: pct(liveShare) },
+              { label: "Back to the writer", color: CHART.unlocked, value: pct(1 - liveShare) },
+              { label: "After", value: at },
+            ].map((x) => (
+              <div key={x.label} className="border-white/25 max-sm:last:col-span-2 sm:border-l sm:border-dotted sm:pl-5 sm:first:border-l-0 sm:first:pl-0">
+                <dt className={cx(LABEL, "flex items-center gap-2 text-ice")}>{x.color && <span className="size-[7px]" style={{ background: x.color }} />}{x.label}</dt>
+                <dd className="mt-3.5 text-[clamp(1.75rem,2.9vw,3rem)] leading-none tracking-[-0.03em]">{x.value}</dd>
+              </div>
+            ))}
           </dl>
-          <div className="flex flex-wrap items-center justify-between gap-3 py-3.5">
-            <p className={cx(LABEL, "text-ice")}>After <span className="num ml-1.5 text-white">{at}</span> <span className="num ml-1.5 text-haze">{t.toFixed(2)} half-lives</span></p>
+          <div className="flex flex-wrap items-center justify-between gap-3 py-4">
+            <p className="text-[13px] text-ice">Drag the chart to move time forward.</p>
             <fieldset className="flex gap-px">
               <legend className="sr-only">Half-life shown on the time axis</legend>
               {UNITS.map((u) => (
-                <label key={u.sec} className={cx(LABEL, "inline-flex h-8 cursor-pointer items-center px-2.5 transition-colors duration-200 has-focus-visible:outline-2 has-focus-visible:outline-apricot lg:h-[26px]", u === unit ? "bg-white text-orbit" : "bg-white/10 text-white hover:bg-white/20")}>
+                <label key={u.sec} className={cx(LABEL, "inline-flex h-8 cursor-pointer items-center px-3 transition-colors duration-200 has-focus-visible:outline-2 has-focus-visible:outline-apricot", u === unit ? "bg-white text-orbit" : "bg-white/10 text-white hover:bg-white/20")}>
                   <input type="radio" name="half-life" className="sr-only" checked={u === unit} onChange={() => setUnit(u)} />
                   {u.label}
                 </label>
@@ -469,8 +460,8 @@ function Mechanism() {
               <path d={UNLOCKED_CURVE} fill="none" stroke={CHART.unlocked} strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
               <path d={LIVE_CURVE} fill="none" stroke={CHART.live} strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
             </svg>
-            <span aria-hidden="true" className={cx(LABEL, "absolute right-1.5 top-[8%] text-ice")}>Unlocked</span>
-            <span aria-hidden="true" className={cx(LABEL, "absolute bottom-[8%] right-1.5 text-ice")}>Live claim</span>
+            <span aria-hidden="true" className={cx(LABEL, "absolute right-1.5 top-[8%] text-ice")}>Back to the writer</span>
+            <span aria-hidden="true" className={cx(LABEL, "absolute bottom-[8%] right-1.5 text-ice")}>Still live</span>
             <input type="range" min={0} max={SPAN} step={0.01} value={t} className="scrub peer absolute inset-0 z-10 size-full"
               aria-label="Time since the option was written, in half-lives"
               aria-valuetext={`${trim(t, 2)} half-lives: ${pct(liveShare)} still a live claim, ${pct(1 - liveShare)} unlocked to the writer`}
@@ -490,24 +481,19 @@ function Mechanism() {
               <span key={k} className={cx("absolute", k === 0 ? "" : k === SPAN ? "-translate-x-full" : "-translate-x-1/2")} style={{ left: `${(k / SPAN) * 100}%` }}>{tickTime(k * unit.sec)}</span>
             ))}
           </div>
-          <p className="mt-4 text-[13px] leading-relaxed text-ice">
-            Lock 100 tJQQQ and <span className="num text-white">{num((1 - liveShare) * 100)}</span> of it is yours to reclaim by now. Drag the chart, or focus it and use the arrow keys.
+          <p className="mt-4 text-[15px] leading-relaxed text-ice">
+            Lock 100 tJQQQ, and after {at} you can take <span className="num text-white">{num((1 - liveShare) * 100)}</span> of it back.
           </p>
-          <Link href="/app" className="group mt-4 flex gap-px">
-            <span className={cx(CHIP, GHOST.dark, "flex-1")}>Try it in the terminal</span>
-            <Arrow className={GHOST.dark} />
-          </Link>
         </div>
 
         <ol className="grid gap-px lg:grid-rows-4">
           {STEPS.map((step, n) => (
-            <li key={step.title} data-reveal className="flex justify-between gap-4 bg-white/55 p-4 backdrop-blur-sm lg:p-5">
-              <div className="flex flex-col items-start">
-                <No n={n + 1} />
-                <h3 className="mt-auto pt-7 text-[22px] leading-tight tracking-[-0.02em]">{step.title}</h3>
-                <p className="mt-2 max-w-[32ch] text-pretty text-[13px] leading-relaxed text-orbit/75">{step.body}</p>
+            <li key={step.title} data-reveal className="flex items-center justify-between gap-5 bg-white/55 p-5 backdrop-blur-sm">
+              <div>
+                <h3 className="flex items-center gap-3 text-xl leading-tight tracking-[-0.02em]"><No n={n + 1} />{step.title}</h3>
+                <p className="mt-2.5 max-w-[36ch] text-pretty text-sm leading-relaxed text-orbit/75">{step.body}</p>
               </div>
-              <Glyph name={step.glyph} className="size-20 text-orbit xl:size-24" />
+              <Glyph name={step.glyph} className="size-14 text-orbit xl:size-16" />
             </li>
           ))}
         </ol>
@@ -546,20 +532,20 @@ function Guarantees() {
 
   return (
     <section ref={scope} id="guarantees" data-tone="light" className="bg-nightfall relative">
-      <i aria-hidden="true" data-tone="dark" className="absolute top-[22rem]" />
+      <i aria-hidden="true" data-tone="dark" className="absolute top-[18.5rem]" />
       <Guides tone="mid" />
       <div className={cx(SHELL, "relative grid gap-x-7 lg:grid-cols-3")}>
         <div className="lg:col-span-2">
-          <div className="h-[34rem] pt-24 lg:pt-28">
-            <SectionLabel>Guarantees</SectionLabel>
+          <div className="h-[27rem] pt-[4.75rem]">
+            <SectionLabel>Safety</SectionLabel>
             <h2 data-split className={cx(H2, "mt-5 max-w-[13em]")}>Five things that cannot happen to you here.</h2>
           </div>
-          <div className="on-indigo pb-20 text-white lg:pb-28">
-            <p data-reveal className="max-w-[34rem] pb-10 text-[17px] leading-[1.4]">The contracts have no code path for any of them. This is what they do in its place.</p>
+          <div className="on-indigo pb-16 text-white lg:pb-20">
+            <p data-reveal className="max-w-[26rem] pb-10 text-[17px] leading-[1.4]">The contracts have no code path for any of them. This is what they do in its place.</p>
             <ul>
               {REFUSALS.map((r, n) => (
                 <li key={r.term} data-refusal
-                  className={cx("grid gap-x-7 gap-y-4 border-t border-dotted border-white/30 py-9 transition-opacity duration-500 sm:grid-cols-2 lg:py-12", active !== null && active !== n && "opacity-40")}>
+                  className={cx("grid gap-x-7 gap-y-4 border-t border-dotted border-white/30 py-8 transition-opacity duration-500 sm:grid-cols-2 lg:py-10", active !== null && active !== n && "opacity-60")}>
                   <div>
                     <p className={cx(LABEL, "text-haze")}>
                       <span className="sr-only">No </span>
@@ -570,7 +556,7 @@ function Guarantees() {
                     </p>
                     <h3 className="mt-5 max-w-[11em] text-[clamp(1.5rem,2vw,2.125rem)] leading-[1.08] tracking-[-0.025em]">{r.instead}</h3>
                   </div>
-                  <p className="max-w-[42ch] text-pretty text-sm leading-relaxed text-ice sm:pt-8">{r.body}</p>
+                  <p className="max-w-[42ch] text-pretty text-[15px] leading-relaxed text-ice sm:pt-8 lg:pl-5">{r.body}</p>
                 </li>
               ))}
             </ul>
@@ -605,9 +591,10 @@ const CORNERS = ["-left-[3px] -top-[3px]", "-right-[3px] -top-[3px]", "-bottom-[
 
 function Interlude() {
   return (
-    <section data-tone="dark" className="on-indigo bg-night text-white">
-      <div className={cx(SHELL, "pb-5")}>
-        <div className="relative grid gap-10 border border-dotted border-white/30 p-5 lg:min-h-[max(80svh,36rem)] lg:grid-cols-2 lg:p-10">
+    <section data-tone="dark" className="on-indigo bg-daybreak relative text-white">
+      <i aria-hidden="true" data-tone="light" className="absolute top-[86%]" />
+      <div className={cx(SHELL, "pb-48 lg:pb-64")}>
+        <div className="relative grid gap-10 border border-dotted border-white/30 p-5 lg:min-h-[36rem] lg:grid-cols-2 lg:p-10">
           {CORNERS.map((c) => <Marker key={c} className={cx("absolute", c)} />)}
           <div className="flex flex-col justify-between gap-14">
             <Image src="/brand/flint-icon-256x256-transparent.png" alt="" width={256} height={256} className="size-14" />
@@ -615,13 +602,12 @@ function Interlude() {
               <h2 data-reveal className="text-[clamp(1.75rem,3vw,3.5rem)] leading-[1.08] tracking-[-0.035em]">
                 Write a call. Watch it halve. <span className="text-white/50">Take your collateral back.</span>
               </h2>
-              <p data-reveal className="mt-6 max-w-[46ch] text-sm leading-relaxed text-ice">
-                The guided demo runs the whole lifecycle on Testnet in four clicks, with a wallet created in your browser. Nothing to install and no real funds.
+              <p data-reveal className="mt-6 max-w-[46ch] text-base leading-relaxed text-ice">
+                The guided demo runs the whole lifecycle on Testnet in four steps, with a wallet created in your browser. Nothing to install and no real funds.
               </p>
             </div>
-            <div data-reveal className="flex flex-wrap gap-1.5">
-              <Action href="/app" solid>Launch the terminal</Action>
-              <Action href="/app/audit" arrow={false}>Read the solvency audit</Action>
+            <div data-reveal className="flex flex-wrap gap-2">
+              <Action href="/app" solid big>Try the live demo</Action>
             </div>
           </div>
           {/* The object as a drawing of its own edges. */}
@@ -630,25 +616,6 @@ function Interlude() {
             <Marker className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" />
           </div>
         </div>
-      </div>
-    </section>
-  );
-}
-
-// --- Statement --------------------------------------------------------------------
-
-function Statement() {
-  return (
-    <section data-tone="dark" className="on-indigo bg-daybreak relative text-white">
-      <i aria-hidden="true" data-tone="light" className="absolute top-[66%]" />
-      <div className={cx(SHELL, "min-h-[max(100svh,46rem)] pb-48 pt-24 lg:pt-28")}>
-        <div className="flex items-start justify-between gap-4">
-          <SectionLabel as="h2">One vault, two sides</SectionLabel>
-          <Action href="/app/trade">Open the book</Action>
-        </div>
-        <p data-words className="mt-7 max-w-[25em] text-[clamp(1.5rem,3.05vw,2.875rem)] leading-[1.22] tracking-[-0.022em]">
-          A Flint option is one vault seen from both sides. The writer locks the asset once and is paid the premium up front. The buyer holds a claim on that asset and can never lose more than the premium.
-        </p>
       </div>
     </section>
   );
@@ -665,89 +632,63 @@ const STATUS: Record<SeriesStatus, [string, string]> = {
 function Sides({ live }: { live: Live }) {
   // The long-dated series is the one a real writer would use.
   const s = live.all?.find((x) => x.halfLifeSec >= 86_400 && x.status === "active" && x.bestAsk !== null) ?? live.demo;
-  const rows = live.all?.filter((x) => !x.retired);
-  const inTheMoney = s && s.refPrice !== null ? Math.max(0, s.isCall ? s.refPrice - s.strike : s.strike - s.refPrice) : null;
-  // The first and third titles are the brand kit's approved lines, verbatim.
-  const items: { side: string; glyph: keyof typeof GLYPHS; title: string; body: string; figure?: [string, ReactNode] }[] = [
+  // Both titles are the brand kit's approved lines, verbatim.
+  const sides: { side: string; glyph: keyof typeof GLYPHS; title: string; rows: [string, string][]; figure: [string, ReactNode]; href: string; cta: string }[] = [
     {
-      side: "Writers", glyph: "premium", title: "Earn option premiums on top of your Blend & treasury APY.",
-      body: "The premium is paid up front, in the quote token, when your ask fills. Idle collateral can sit in a yield venue; on Testnet that venue is a mock paying 5% APY.",
-      figure: [s ? `Best ask on ${s.ticker}, now` : "Best ask, now", !s ? "Reading Testnet" : s.bestAsk === null ? "No asks resting" : `${num(s.bestAsk)} ${s.quote.symbol} per option · ${num(s.askDepth)} on offer`],
+      side: "Buyer", glyph: "deliver", title: "Capped downside. Exercise physically — even on weekends.",
+      rows: [
+        ["You pay", "The price, once. There is no margin and nothing to top up."],
+        ["You get", "The right to buy the asset from the vault at the strike, on any day. No price feed is consulted."],
+        ["Your risk", "The price you paid, and no more. What you hold halves on the clock, so sooner is worth more."],
+      ],
+      figure: [s ? `${seriesName(s)}, for sale now` : "For sale now", !s ? "Reading Testnet" : s.bestAsk === null ? "None right now" : `${num(s.bestAsk)} ${s.quote.symbol} per option`],
+      href: s ? `/app/trade?series=${s.id}` : "/app/trade", cta: "Buy an option",
     },
-    { side: "Writers", glyph: "unlock", title: "Collateral unlocks as the option decays.", body: "Reclaim what has unlocked whenever you like, in one transaction, without closing the position." },
     {
-      side: "Buyers", glyph: "floor", title: "Capped downside. Exercise physically — even on weekends.",
-      body: "The most a buyer can lose is the premium paid. There is no margin to top up and nothing to liquidate.",
-      figure: [s ? `Exercise value on ${s.ticker}, now` : "Exercise value, now", !s ? "Reading Testnet" : inTheMoney === null ? `Strike ${num(s.strike)} ${s.quote.symbol}` : `${num(inTheMoney)} ${s.quote.symbol} per option · advisory reference ${num(s.refPrice!)}`],
+      side: "Writer", glyph: "premium", title: "Earn option premiums on top of your Blend & treasury APY.",
+      rows: [
+        ["You lock", "The asset itself, once. Nothing is borrowed, so nothing can be liquidated."],
+        ["You get", "The price when a buyer pays, and your asset back as the option decays. Idle collateral can earn yield; on Testnet that venue is a mock paying 5% APY."],
+        ["Your risk", "If a holder exercises, your share of the asset is sold at the strike."],
+      ],
+      figure: [s ? `${seriesName(s)}, locked now` : "Locked now", !s ? "Reading Testnet" : `${num(s.vaultBalance)} ${s.collateral.symbol} in the vault`],
+      href: `/app/trade?side=write${s ? `&series=${s.id}` : ""}`, cta: "Write an option",
     },
-    { side: "Buyers", glyph: "deliver", title: "Exercise is a delivery, not a price bet.", body: "Pay the strike and the asset comes to you from the vault. No price feed is consulted, and what you hold halves every half-life, so sooner is worth more." },
   ];
   return (
-    <section id="sides" data-tone="light" className="bg-morning relative -mt-px">
+    <section id="sides" data-tone="light" className="relative bg-mist">
       <Guides tone="light" />
-      <div className={cx(SHELL, "relative flex items-start justify-between gap-4 pt-20")}>
-        <SectionLabel as="h2">Writers and buyers</SectionLabel>
-        <Action href="/app/trade" tone="light">Write or buy an option</Action>
-      </div>
-      <div className={cx(SHELL, "relative mt-10 grid items-start gap-x-7 gap-y-12 pb-24 lg:grid-cols-3 lg:pb-36")}>
-        <ul className="border-b border-dotted border-orbit/30">
-          {items.map((item) => (
-            <li key={item.title} data-reveal className="flex gap-5 border-t border-dotted border-orbit/30 py-7">
-              <Glyph name={item.glyph} className="size-16 text-orbit" />
-              <div className="min-w-0">
-                <p className={cx(LABEL, "text-orbit/60")}>{item.side}</p>
-                <h3 className="mt-3 text-[15px] font-semibold leading-snug">{item.title}</h3>
-                <p className="mt-2 text-pretty text-[13px] leading-relaxed text-orbit/75">{item.body}</p>
-                {item.figure && (
-                  <p className="mt-4 bg-orbit/[0.06] px-2.5 py-2.5">
-                    <span className={cx(LABEL, "block text-orbit/60")}>{item.figure[0]}</span>
-                    <span className="num mt-2 block text-[13px] leading-snug">{item.figure[1]}</span>
-                  </p>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
-
-        <div data-reveal className="on-indigo bg-panel p-4 text-white lg:sticky lg:top-[4.5rem] lg:col-span-2 lg:p-5">
-          <div className="flex items-center justify-between gap-4 border-b border-dotted border-white/25 pb-4">
-            <h3 className={cx(LABEL, "text-ice")}>The vaults, read from chain</h3>
-            <p className={cx(LABEL, "text-haze")}><LiveText value={() => (rows?.[0] ? `Read ${ago(elapsed(rows[0], live.at))}` : "Reading Testnet")} /></p>
-          </div>
-          <table className="w-full border-collapse text-sm">
-            <thead>
-              <tr className={cx(LABEL, "text-haze")}>
-                <th scope="col" className="py-3.5 pr-4 text-left font-medium">Series</th>
-                <th scope="col" className="py-3.5 pr-4 text-right font-medium">In the vault</th>
-                <th scope="col" className="py-3.5 text-right font-medium sm:pr-6">Coverage</th>
-                <th scope="col" className="py-3.5 text-left font-medium max-sm:hidden">Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(rows ?? Array.from<undefined>({ length: 4 })).map((r, n) => (
-                <tr key={r?.id ?? n} className={cx("border-t border-dotted border-white/20", r && "enter")} style={i(n)}>
-                  <th scope="row" className="py-3.5 pr-4 text-left font-normal">
-                    <span className="num whitespace-nowrap">{r?.ticker ?? "…"}</span>
-                    <span className="mt-1.5 block text-xs text-haze">{r ? `#${r.id} · halves every ${halfLifeWords(r.halfLifeSec)}` : " "}</span>
-                    {r && <span className="mt-1.5 flex items-center gap-2 text-xs text-ice sm:hidden"><span className={cx("size-[7px]", STATUS[r.status][0])} />{STATUS[r.status][1]}</span>}
-                  </th>
-                  <td className="num py-3.5 pr-4 text-right align-top text-ice">{r ? <>{num(r.vaultBalance)} <span className="text-haze">{r.collateral.symbol}</span></> : "…"}</td>
-                  <td className="num py-3.5 text-right align-top sm:pr-6">{r ? pct(r.solvencyRatio) : "…"}</td>
-                  <td className="py-3.5 align-top max-sm:hidden">
-                    {r && <span className="inline-flex items-center gap-2 whitespace-nowrap text-[13px] text-ice"><span className={cx("size-[7px]", STATUS[r.status][0])} />{STATUS[r.status][1]}</span>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="border-t border-dotted border-white/25 pt-4 text-[13px] leading-relaxed text-ice">
-            Coverage compares what each vault holds with everything it owes: live option claims plus collateral writers have not collected yet. The page asks the contracts again every six seconds.
+      <div className={cx(SHELL, "relative grid gap-x-7 gap-y-10 pb-20 pt-20 lg:grid-cols-3 lg:pb-24 lg:pt-24")}>
+        <div className="flex flex-col items-start">
+          <Marker />
+          <h2 data-split className={cx(H2, "mt-6")}>One vault, two sides.</h2>
+          <p data-reveal className="mt-6 max-w-[27rem] text-pretty text-base leading-relaxed text-orbit/80">
+            A writer locks an asset and sells the right to it at a fixed price. A buyer pays for that right. Take either side, or walk through both in the demo.
           </p>
-          <Link href="/app/audit" className="group mt-4 flex gap-px">
-            <span className={cx(CHIP, GHOST.dark, "flex-1")}>Open the full audit</span>
-            <Arrow className={GHOST.dark} />
-          </Link>
+          <Action href="/app" tone="light" className="mt-6">Walk through both</Action>
         </div>
+        {sides.map((x) => (
+          <article key={x.side} data-reveal className="flex flex-col border border-orbit/15 bg-white p-5 lg:p-6">
+            <div className="flex items-start justify-between gap-4">
+              <p className={cx(LABEL, "flex h-7 items-center bg-orbit px-2.5 text-white")}>{x.side}</p>
+              <Glyph name={x.glyph} className="size-16 text-orbit" />
+            </div>
+            <h3 className="mt-6 text-[clamp(1.375rem,1.75vw,1.75rem)] leading-[1.15] tracking-[-0.022em] lg:min-h-[3.45em]">{x.title}</h3>
+            <dl className="mt-6 grow">
+              {x.rows.map(([term, body]) => (
+                <div key={term} className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-4 border-t border-dotted border-orbit/30 py-4 text-sm leading-relaxed">
+                  <dt className="font-semibold">{term}</dt>
+                  <dd className="text-pretty text-orbit/75">{body}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="mb-4 mt-2 bg-orbit/[0.06] px-3 py-3">
+              <span className="block text-[13px] text-orbit/70">{x.figure[0]}</span>
+              <span className="num mt-1.5 block text-[15px] leading-snug">{x.figure[1]}</span>
+            </p>
+            <Action href={x.href} tone="light" solid big className="flex w-full">{x.cta}</Action>
+          </article>
+        ))}
       </div>
     </section>
   );
@@ -756,34 +697,32 @@ function Sides({ live }: { live: Live }) {
 // --- Proof ------------------------------------------------------------------------
 
 function Proof({ live }: { live: Live }) {
-  const rows = live.all?.filter((s) => !s.retired);
+  // A series created a moment ago has an empty vault until its first writer arrives.
+  const rows = live.all?.filter((s) => !s.retired && s.vaultBalance > 0);
   const drill = rows?.find((s) => s.status === "clawback_paused");
   const others = rows?.filter((s) => s.id !== drill?.id);
   const cards = [
     {
       step: "Clawback", figure: drill ? pct(1 - drill.collateralFactor, 0) : "…", caption: "of one vault’s collateral, taken",
       tags: ["Clawback", "Testnet transaction"], href: txUrl(DEPLOYMENT.evidence.clawbackTx),
-      title: "The tSAFO issuer clawed collateral out of one series’ vault.",
+      title: "The tSAFO issuer clawed collateral out of one option’s vault.",
     },
     {
-      step: "Write-down", figure: drill ? num(drill.collateralFactor) : "…", caption: "paid per claim on that series",
+      step: "Write-down", figure: drill ? num(drill.collateralFactor) : "…", caption: "paid per claim on that option",
       tags: ["Sync", "Testnet transaction"], href: txUrl(DEPLOYMENT.evidence.haircutSyncTx),
-      title: "Anyone may call the sync. It measured the shortfall, wrote it down pro rata and paused the series.",
+      title: "Anyone may call the sync. It measured the shortfall, shared it out pro rata and paused the option.",
     },
     {
-      step: "Isolation", figure: drill && others?.length ? num(Math.min(...others.map((s) => s.collateralFactor))) : "…", caption: "paid per claim on every other series",
+      step: "Isolation", figure: drill && others?.length ? num(Math.min(...others.map((s) => s.collateralFactor))) : "…", caption: "paid per claim on every other option",
       tags: ["Isolation", "Live read"], href: "/app/audit",
-      title: "The write-down stayed in that one series. The audit shows every vault.",
+      title: "The loss stayed in that one vault. The audit shows every other.",
     },
   ];
   return (
-    <section id="proof" data-tone="light" className="relative bg-mist">
+    <section id="proof" data-tone="light" className="bg-morning relative -mt-px">
       <Guides tone="light" />
-      <div className={cx(SHELL, "relative pb-24 pt-10 lg:pb-36")}>
-        <div className="flex items-start justify-between gap-4">
-          <SectionLabel>Proof on Testnet</SectionLabel>
-          <Action href="/app/audit" tone="light">Open the full audit</Action>
-        </div>
+      <div className={cx(SHELL, "relative pb-20 pt-20 lg:pb-28")}>
+        <SectionLabel>Proof on Testnet</SectionLabel>
         <h2 data-split className={cx(H2, "mt-5 max-w-[12em]")}>We clawed back 30% of a vault to see what breaks.</h2>
         <div className="mt-12 grid gap-x-7 gap-y-12 lg:mt-16 lg:grid-cols-3">
           {cards.map((c, n) => {
@@ -808,9 +747,51 @@ function Proof({ live }: { live: Live }) {
               : <Link key={c.step} data-reveal href={c.href} className="group block">{body}</Link>;
           })}
         </div>
-        <p data-reveal className="mt-12 max-w-[60ch] border-t border-dotted border-orbit/30 pt-5 text-[13px] leading-relaxed text-orbit/75">
-          Regulated issuers can claw their tokens back, so we did it to ourselves on Testnet. Prices on this site come from a three-feed oracle guard and are advisory. Exercise and reclaim never read them.
-        </p>
+        <div className="mt-20 grid gap-x-7 gap-y-8 lg:mt-24 lg:grid-cols-3">
+          <div data-reveal>
+            <Marker />
+            <h3 className="mt-6 max-w-[11em] text-[clamp(1.75rem,2.5vw,2.5rem)] leading-[1.08] tracking-[-0.028em]">Every vault, read from the chain.</h3>
+            <p className="mt-5 max-w-[27rem] text-pretty text-[15px] leading-relaxed text-orbit/80">
+              Coverage is what a vault holds against everything it owes: options that are still live, plus collateral its writers have not collected yet.
+            </p>
+            <Action href="/app/audit" tone="light" className="mt-6">Open the full audit</Action>
+          </div>
+          <div data-reveal className="on-indigo bg-panel p-4 text-white lg:col-span-2 lg:p-6">
+          <div className="flex items-center justify-between gap-4 border-b border-dotted border-white/25 pb-4">
+            <p className={cx(LABEL, "text-ice")}>Vaults</p>
+            <p className={cx(LABEL, "text-haze")}><LiveText value={() => (rows?.[0] ? `Read ${ago(elapsed(rows[0], live.at))}` : "Reading Testnet")} /></p>
+          </div>
+          <table className="w-full border-collapse text-sm">
+            <thead>
+              <tr className={cx(LABEL, "text-haze")}>
+                <th scope="col" className="py-3.5 pr-4 text-left font-medium">Option</th>
+                <th scope="col" className="py-3.5 pr-4 text-right font-medium">In the vault</th>
+                <th scope="col" className="py-3.5 text-right font-medium sm:pr-6">Coverage</th>
+                <th scope="col" className="py-3.5 text-left font-medium max-sm:hidden">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(rows ?? Array.from<undefined>({ length: 4 })).map((r, n) => (
+                <tr key={r?.id ?? n} className={cx("border-t border-dotted border-white/20", r && "enter")} style={i(n)}>
+                  <th scope="row" className="py-3.5 pr-4 text-left font-normal">
+                    <span className="text-[15px] font-medium">{r ? seriesName(r) : "…"}</span>
+                    <span className="mt-1.5 block text-xs text-haze">{r ? `#${r.id} · halves every ${halfLifeWords(r.halfLifeSec)}` : " "}</span>
+                    {r && <span className="mt-1.5 flex items-center gap-2 text-xs text-ice sm:hidden"><span className={cx("size-[7px]", STATUS[r.status][0])} />{STATUS[r.status][1]}</span>}
+                  </th>
+                  <td className="num py-3.5 pr-4 text-right align-top text-ice">{r ? <>{num(r.vaultBalance)} <span className="text-haze">{r.collateral.symbol}</span></> : "…"}</td>
+                  <td className="num py-3.5 text-right align-top sm:pr-6">{r ? pct(r.solvencyRatio) : "…"}</td>
+                  <td className="py-3.5 align-top max-sm:hidden">
+                    {r && <span className="inline-flex items-center gap-2 whitespace-nowrap text-[13px] text-ice"><span className={cx("size-[7px]", STATUS[r.status][0])} />{STATUS[r.status][1]}</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+            <p className="border-t border-dotted border-white/25 pt-4 text-[13px] leading-relaxed text-ice">
+              Prices on this site come from a three-feed oracle guard and are advisory. Exercise and reclaim never read them.
+            </p>
+          </div>
+        </div>
       </div>
     </section>
   );
@@ -832,7 +813,7 @@ function Faq() {
   return (
     <section id="faq" data-tone="light" className="relative bg-[linear-gradient(180deg,#f7f8fc_0%,#f7f8fc_45%,var(--dusk-1)_100%)]">
       <Guides tone="light" />
-      <div className={cx(SHELL, "relative grid gap-x-7 gap-y-10 pb-24 pt-10 lg:grid-cols-3 lg:pb-40")}>
+      <div className={cx(SHELL, "relative grid gap-x-7 gap-y-10 pb-20 pt-10 lg:grid-cols-3 lg:pb-28")}>
         <div>
           <Marker />
           <h2 data-split className={cx(H2, "mt-5")}>FAQ</h2>
@@ -912,11 +893,11 @@ function Footer({ live, share }: { live: Live; share: () => number }) {
       <div className={cx(SHELL, "relative pb-5 pt-52 lg:pb-7")}>
         <div data-reveal className="flex items-start justify-between gap-4">
           <SectionLabel as="h2">Still halving</SectionLabel>
-          <Action href={d ? `/app/trade?series=${d.id}` : "/app"} solid>{d ? "Trade this series" : "Launch the terminal"}</Action>
+          <Action href={d ? `/app/trade?series=${d.id}` : "/app"} solid>{d ? "Trade this option" : "Open the app"}</Action>
         </div>
         <dl data-reveal className="mt-10 flex items-end justify-between gap-4 text-[clamp(2rem,7.2vw,6.75rem)] leading-[0.9] lg:mt-14">
           <div>
-            <dt className={cx(LABEL, "flex items-center gap-2 text-ice")}><span aria-hidden="true" className="size-[7px] bg-coral" />Live claim</dt>
+            <dt className={cx(LABEL, "flex items-center gap-2 text-ice")}><span aria-hidden="true" className="size-[7px] bg-coral" />Still live</dt>
             <dd className="mt-3 lg:mt-5">{d ? <Big value={() => share() * 100} /> : "…"}</dd>
           </div>
           <div className="text-right">
@@ -931,7 +912,7 @@ function Footer({ live, share }: { live: Live; share: () => number }) {
         <div data-reveal className={cx(LABEL, "mt-4 flex flex-wrap justify-between gap-x-7 gap-y-2 leading-relaxed text-ice")}>
           {d ? (
             <>
-              <p><span className="num normal-case tracking-normal text-white">{d.ticker} #{d.id}</span>. Halves every {halfLifeWords(d.halfLifeSec)}, next in <LiveText className="num text-white" value={() => halvingIn(d, live.at)} /></p>
+              <p><span className="normal-case tracking-normal text-white">{seriesName(d)}</span>. Halves every {halfLifeWords(d.halfLifeSec)}, next in <LiveText className="num text-white" value={() => halvingIn(d, live.at)} /></p>
               <p><LiveText value={() => `Read ${ago(elapsed(d, live.at))} from Stellar Testnet`} /></p>
             </>
           ) : <p>Reading the live series from Stellar Testnet</p>}
@@ -940,7 +921,7 @@ function Footer({ live, share }: { live: Live; share: () => number }) {
         <div className="mt-20 grid gap-x-7 gap-y-12 border-t border-dotted border-white/25 pt-8 lg:mt-28 lg:grid-cols-3">
           <div data-reveal>
             <Image src={LOGO.dark} alt="Flint Protocol" width={1600} height={480} sizes="140px" className="-ml-[22px] h-10 w-auto" />
-            <p className="mt-4 max-w-[19em] text-[17px] leading-snug text-ice">Perpetual options on Stellar that halve on a clock instead of expiring.</p>
+            <p className="mt-4 max-w-[23em] text-[17px] leading-snug text-ice">Liquidation-free perpetual options for Stellar RWAs. 100% physically backed, zero margin, zero oracle settlement risk.</p>
           </div>
           <nav data-reveal aria-label="Terminal">
             <h2 className={cx(LABEL, "text-ice")}>Terminal</h2>
@@ -961,7 +942,7 @@ function Footer({ live, share }: { live: Live; share: () => number }) {
             {/* Where the column is too narrow for the label, the arrow square stands alone. */}
             <a href="#top" className="group -mt-2 inline-flex shrink-0 gap-px">
               <span className={cx(CHIP, GHOST.dark, "max-sm:sr-only lg:max-xl:sr-only")}>Back to top</span>
-              <span aria-hidden="true" className={cx("grid size-8 place-items-center transition-colors duration-200 lg:size-[26px]", GHOST.dark)}>
+              <span aria-hidden="true" className={cx("grid size-8 place-items-center transition-colors duration-200", GHOST.dark)}>
                 <Icon.arrowDown className="size-3.5 rotate-180 transition-transform duration-300 ease-expo group-hover:-translate-y-0.5" />
               </span>
             </a>

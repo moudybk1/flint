@@ -7,15 +7,15 @@ import { Badge, cx, Empty, ExternalLink, Notice, OracleBadge, Panel, PanelHead, 
 import { useApi } from "@/lib/client";
 import { contractUrl, CONTRACTS, DEPLOYMENT, txUrl } from "@/lib/deployment";
 import { describeEvent } from "@/lib/events";
-import { ago, duration, num, pct, shortAddress, trim } from "@/lib/format";
+import { ago, duration, num, pct, seriesName, shortAddress, trim } from "@/lib/format";
 import type { ProtocolEvent, SeriesView, SolvencyView } from "@/lib/types";
 
 import { Screen, useTerminal } from "../terminal";
 
-const LEAD = "Every claim is backed by collateral in its own series’ vault. These figures are read from the contracts every few seconds, not reported by us.";
+const LEAD = "Can every vault pay what it owes? Check it yourself: these figures come from the contracts every few seconds, not from us.";
 
-const TH = "px-3 py-3 text-right font-semibold first:pl-5 first:text-left last:pr-5 last:text-left";
-const TD = "px-3 py-3.5 text-right first:pl-5 first:text-left last:pr-5 last:text-left";
+const TH = "px-2 sm:px-3 py-3 text-right font-semibold first:pl-5 first:text-left last:pr-5 sm:first:pl-5 sm:last:pr-5";
+const TD = "px-2 sm:px-3 py-3.5 text-right first:pl-5 first:text-left last:pr-5 sm:first:pl-5 sm:last:pr-5";
 
 const CONTRACT_LIST: { key: keyof typeof CONTRACTS; label: string; note: string }[] = [
   { key: "market", label: "flint_market", note: "Options engine: mint, decay, exercise, reclaim" },
@@ -48,33 +48,35 @@ export default function AuditPage() {
     );
   }
   const covered = live.filter((s) => s.solvent).length;
+  const eventSeries = (id: number) => {
+    const s = all?.find((x) => x.id === id);
+    return s ? `${seriesName(s)}, #${id}` : `#${id}`;
+  };
 
   return (
     <Screen title="Solvency audit" lead={LEAD}
       aside={live.length > 0 && (
         <dl className="flex flex-wrap gap-x-10 gap-y-4">
-          <Stat label="Series fully covered">{covered} of {live.length}</Stat>
+          <Stat label="Vaults fully covered">{covered} of {live.length}</Stat>
           <Stat label="Lowest coverage">{pct(Math.min(...live.map((s) => s.solvencyRatio)))}</Stat>
           <Stat label="Paused by a clawback">{live.filter((s) => s.status === "clawback_paused").length}</Stat>
         </dl>
       )}>
       {covered < live.length && (
-        <Notice tone="alert" title={`${live.length - covered} of ${live.length} series report a shortfall`}>Open the series below for the figures.</Notice>
+        <Notice tone="alert" title={`${live.length - covered} of ${live.length} vaults report a shortfall`}>Pick one below for the figures.</Notice>
       )}
 
-      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
         <Panel>
-          <PanelHead title="Solvency by series" hint="Coverage compares what a vault holds with live option claims plus collateral writers have not reclaimed yet. Amounts are in each series’ collateral token." />
-          <div className="relative overflow-x-auto">
-            <table className="w-full min-w-[680px] border-collapse text-sm">
+          <PanelHead title="Vault by vault" hint="Coverage is what a vault holds against everything it owes. Each option has a vault of its own, so a loss in one never reaches another." />
+            <table className="w-full border-collapse text-sm">
               <thead>
                 <tr className="label-caps text-muted">
-                  <th scope="col" className={TH}>Series</th>
+                  <th scope="col" className={TH}>Option</th>
                   <th scope="col" className={TH}>Vault holds</th>
-                  <th scope="col" className={TH}>Live claims</th>
-                  <th scope="col" className={TH}>Unlocked, unclaimed</th>
+                  <th scope="col" className={cx(TH, "max-sm:hidden")}>Owed to holders</th>
+                  <th scope="col" className={cx(TH, "max-sm:hidden")}>Owed to writers</th>
                   <th scope="col" className={TH}>Coverage</th>
-                  <th scope="col" className={TH}>Status</th>
                 </tr>
               </thead>
               <tbody>
@@ -83,20 +85,21 @@ export default function AuditPage() {
                   return (
                     <tr key={s.id} onClick={() => setPicked(s.id)} className={cx("cursor-pointer border-t border-line transition-colors duration-150", active ? "bg-[#eef0ff]" : "hover:bg-mist")}>
                       <th scope="row" className={cx(TD, "font-normal")}>
-                        <button type="button" aria-pressed={active} onClick={() => setPicked(s.id)} className="num whitespace-nowrap rounded text-left text-[13px] font-semibold">{s.ticker}</button>
-                        <span className="mt-0.5 block text-xs text-muted">#{s.id} · {s.collateral.symbol}</span>
+                        <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+                          <button type="button" aria-pressed={active} onClick={() => setPicked(s.id)} className="rounded text-left text-[15px] font-semibold leading-tight">{seriesName(s)}</button>
+                          {s.status !== "active" && <StatusBadge status={s.status} />}
+                        </span>
+                        <span className="num mt-1 block text-xs text-muted">{s.ticker} #{s.id}</span>
                       </th>
-                      <td className={cx(TD, "num")}>{num(s.vaultBalance, 4)}</td>
-                      <td className={cx(TD, "num")}>{num(s.liveSupply, 4)}</td>
-                      <td className={cx(TD, "num")}>{num(s.unclaimedCollateral, 4)}</td>
+                      <td className={cx(TD, "num")}>{num(s.vaultBalance, 2)}<span className="block font-sans text-xs text-muted">{s.collateral.symbol}</span></td>
+                      <td className={cx(TD, "num max-sm:hidden")}>{num(s.liveSupply, 2)}</td>
+                      <td className={cx(TD, "num max-sm:hidden")}>{num(s.unclaimedCollateral, 2)}</td>
                       <td className={cx(TD, "num font-medium", s.solvent ? "text-ok-ink" : "text-[#be123c]")}>{pct(s.solvencyRatio)}</td>
-                      <td className={TD}><StatusBadge status={s.status} /></td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
-          </div>
         </Panel>
         {selected && <SeriesAudit key={selected.id} s={selected} />}
       </div>
@@ -173,7 +176,7 @@ export default function AuditPage() {
                 <li key={e.id} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-5 py-3 text-[13px]">
                   <span>
                     {describeEvent(e, all)}
-                    {e.seriesId !== null && <span className="num ml-2 text-xs text-muted">{all?.find((s) => s.id === e.seriesId)?.ticker ?? `#${e.seriesId}`}</span>}
+                    {e.seriesId !== null && <span className="ml-2 text-xs text-muted">{eventSeries(e.seriesId)}</span>}
                   </span>
                   <span className="flex items-baseline gap-4 text-xs text-muted">
                     {ago(Date.now() / 1000 - e.ts)}
@@ -198,38 +201,39 @@ function SeriesAudit({ s }: { s: SeriesView }) {
   const plot = a ?? lastPlot.current;
   const unit = s.collateral.symbol;
   return (
-    <div className="flex min-w-0 flex-col gap-5">
-      <section aria-labelledby="audit-title" className="on-indigo bg-night p-5 text-white">
+    <>
+      <section aria-labelledby="audit-title" className="on-indigo flex min-w-0 flex-col bg-night p-5 text-white">
         <header className="flex flex-wrap items-baseline justify-between gap-3">
-          <h2 id="audit-title" className="num text-xl font-semibold leading-none">{s.ticker} <span className="font-sans text-sm font-normal text-ice">vault</span></h2>
+          <h2 id="audit-title" className="text-[22px] font-semibold leading-none tracking-[-0.01em]">{seriesName(s)} <span className="text-sm font-normal tracking-normal text-ice">vault #{s.id}</span></h2>
           <ExternalLink href={contractUrl(CONTRACTS.market)} className="text-xs text-ice">Market contract</ExternalLink>
         </header>
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
           <Legend items={[
             { color: CHART.strong, label: "Vault holds", dashed: true },
-            { color: CHART.live, label: "Live option claims" },
-            { color: CHART.unlocked, label: "Unlocked, not yet reclaimed" },
+            { color: CHART.live, label: "Owed to holders" },
+            { color: CHART.unlocked, label: "Owed to writers" },
           ]} />
           <p className="text-xs text-haze">{unit}, stacked</p>
         </div>
-        <div className={cx("mt-3 transition-opacity duration-200", !a && plot && "opacity-40")} aria-busy={!a}>
+        <div className={cx("relative mt-3 min-h-[220px] flex-1 transition-opacity duration-200", !a && plot && "opacity-40")} aria-busy={!a}>
           {!plot ? (
-            <p className="grid h-[220px] place-items-center text-[13px] text-ice">Reading this vault&rsquo;s history from Testnet</p>
+            <p className="absolute inset-0 grid place-items-center text-[13px] text-ice">Reading this vault&rsquo;s history from Testnet</p>
           ) : plot.history.length < 2 ? (
-            <p className="grid h-[220px] place-items-center text-center text-[13px] leading-relaxed text-ice">
+            <p className="absolute inset-0 grid place-content-center text-center text-[13px] leading-relaxed text-ice">
               History is recorded while the terminal or the indexer is running.<br />The first points appear within a minute.
             </p>
           ) : <CoverageChart history={plot.history} unit={unit} />}
         </div>
       </section>
-      <Panel>
+      <Panel className="xl:col-span-2">
+      <PanelHead title="The full books" hint={`Every figure for ${seriesName(s)}, vault #${s.id}, to seven decimals.`} />
       {a ? (
-        <dl className="divide-y divide-line px-5 py-2">
+        <dl className="gap-x-10 px-5 py-2 lg:columns-2 [&>div]:break-inside-avoid [&>div]:border-b [&>div]:border-line">
           <Row label="Vault holds">{num(a.vaultBalance, 7)} {unit}</Row>
           <Row label="Held liquid in the contract">{num(a.liquidCollateral, 7)}</Row>
           {a.adapterValue > 0 && <Row label="Deployed to the yield venue" hint="Mock venue on Testnet">{num(a.adapterValue, 7)}</Row>}
-          <Row label="Owed to option holders">{num(a.activeLongClaims, 7)}</Row>
-          <Row label="Owed to writers (unlocked)">{num(a.unclaimedShortCollateral, 7)}</Row>
+          <Row label="Owed to holders" hint="Options that are still live">{num(a.activeLongClaims, 7)}</Row>
+          <Row label="Owed to writers" hint="Unlocked, not reclaimed yet">{num(a.unclaimedShortCollateral, 7)}</Row>
           {a.accruedYield > 0 && <Row label="Yield accrued for writers">{num(a.accruedYield, 7)}</Row>}
           <Row label="Rounding dust kept by the vault">{trim(a.surplusDust, 7)}</Row>
           <Row label="Token balance matches the books" hint="Per-asset reserve tracked by the contract against the real token balance">
@@ -241,7 +245,7 @@ function SeriesAudit({ s }: { s: SeriesView }) {
         </dl>
       ) : <div className="p-5">{audit.error ? <Notice tone="alert" title="The audit did not load">{audit.error}</Notice> : <Skeleton className="h-40 w-full" />}</div>}
       </Panel>
-    </div>
+    </>
   );
 }
 
@@ -253,7 +257,7 @@ function ClawbackDrill({ s, others }: { s: SeriesView; others: SeriesView[] }) {
       <div className="grid gap-px bg-line lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="bg-white px-5 py-4">
           <h3 id="drill-title" className="flex flex-wrap items-center gap-3 text-sm font-semibold">
-            <span className="num">{s.ticker}</span> <StatusBadge status={s.status} />
+            {seriesName(s)} <StatusBadge status={s.status} />
           </h3>
           <ol className="mt-3 flex flex-col gap-3 text-[13px] leading-relaxed text-muted">
             <li>
@@ -271,11 +275,11 @@ function ClawbackDrill({ s, others }: { s: SeriesView; others: SeriesView[] }) {
           </ol>
         </div>
         <div className="bg-white px-5 py-4">
-          <h3 className="text-sm font-semibold">Every other series is untouched</h3>
+          <h3 className="text-sm font-semibold">Every other vault is untouched</h3>
           <ul className="mt-3 divide-y divide-line">
             {others.map((o) => (
               <li key={o.id} className="flex items-center justify-between gap-4 py-2 text-[13px]">
-                <span className="num font-medium">{o.ticker} <span className="font-normal text-muted">#{o.id}</span></span>
+                <span className="font-medium">{seriesName(o)} <span className="num text-xs font-normal text-muted">#{o.id}</span></span>
                 <span className="text-ok-ink">pays <span className="num">{num(o.collateralFactor, 2)}</span> per claim</span>
               </li>
             ))}

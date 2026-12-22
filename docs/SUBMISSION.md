@@ -75,7 +75,7 @@ Target length 2:45. Record the live site at 1440 × 900 in a private window, so 
 | --- | --- | --- |
 | 0:00 | Landing page, top. Let the emblem turn for three seconds. | "This is Flint: perpetual options for real-world assets on Stellar. They never expire, and nobody gets liquidated." |
 | 0:12 | Click **Mechanism** in the header ("Half-life, not expiry."). Drag across the chart. | "Instead of an expiry date, an option's claim halves every half-life. One line is what the holder can still exercise. The other is collateral that has unlocked back to the writer." |
-| 0:30 | Click **Launch the terminal**. Market screen; point at the live percentages. | "Everything here is read from contracts on Testnet. This series halves every five minutes, so you can watch it decay." |
+| 0:30 | Click **Try the live demo**. Market screen; point at the live percentages. | "Everything here is read from contracts on Testnet. This series halves every five minutes, so you can watch it decay." |
 | 0:45 | Guided demo strip: click **Create wallet and fund it**. Wait for the confirmation. | "A new visitor needs no extension. One click creates a wallet in the browser, funds it through Friendbot and sends test tokens." |
 | 1:00 | Click **Lock 1 tJQQQ and list**. | "Now I write a call. One signature locks one tJQQQ as collateral and lists the option on the on-chain order book." |
 | 1:15 | The unlocking counter runs. Click **Reclaim now**. Open the hash link in the confirmation at the bottom right. | "The option is already decaying, and the collateral behind the decayed part is mine again. I take it back without closing the position. Here is the transaction on Stellar Expert." |

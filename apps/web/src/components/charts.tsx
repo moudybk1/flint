@@ -2,13 +2,14 @@
 // Charts sit on Deep Orbit cards. Series colours are the brand coral and
 // periwinkle snapped to steps that pass the dataviz validator on that surface
 // (lightness band, CVD separation, 3:1 contrast). Text uses text tints, never a series colour.
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Area, CartesianGrid, ComposedChart, Line, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 import { decayCurve } from "@/lib/decay-math";
 import { num, pct, tickTime, trim } from "@/lib/format";
+import { onFrame } from "@/lib/live";
 
-import { CHART } from "./ui";
+import { CHART, cx } from "./ui";
 
 export { CHART, Legend } from "./ui";
 export { tickTime } from "@/lib/format";
@@ -35,6 +36,50 @@ function TipCard({ title, rows }: { title: string; rows: { color?: string; label
   );
 }
 
+/** The claim as one bar, repainted per frame: coral is still live, periwinkle has unlocked to writers. */
+export function ShareBar({ live, className }: { live: () => number; className?: string }) {
+  const bar = useRef<HTMLSpanElement>(null);
+  const fn = useRef(live);
+  fn.current = live;
+  useEffect(() => {
+    const paint = () => {
+      if (bar.current) bar.current.style.width = `${Math.max(0, Math.min(1, fn.current())) * 100}%`;
+    };
+    paint();
+    return onFrame(paint);
+  }, []);
+  return (
+    <div aria-hidden="true" className={cx("flex h-1.5", className)} style={{ background: CHART.unlocked }}>
+      <span ref={bar} className="border-r-2 border-orbit" style={{ background: CHART.live }} />
+    </div>
+  );
+}
+
+/**
+ * The next three halvings of one amount, as split bars: what stays live (coral) and what has
+ * unlocked (periwinkle). `side` picks which of the two the figures count.
+ */
+export function Halvings({ amount, unit, halfLifeSec, side }: { amount: number; unit: string; halfLifeSec: number; side: "live" | "unlocked" }) {
+  return (
+    <ol className="grid grid-cols-4 gap-px">
+      {[0, 1, 2, 3].map((k) => {
+        const live = 2 ** -k;
+        const shown = amount * (side === "live" ? live : 1 - live);
+        return (
+          <li key={k} className="bg-white/[0.06] px-3 pb-3 pt-2.5">
+            <p className="text-xs text-haze">{k === 0 ? "Now" : `In ${tickTime(k * halfLifeSec)}`}</p>
+            <div aria-hidden="true" className="mt-3 flex h-16 flex-col-reverse" style={{ background: CHART.unlocked }}>
+              <span className={cx(k > 0 && "border-t-2 border-orbit")} style={{ height: `${live * 100}%`, background: CHART.live }} />
+            </div>
+            <p className="num mt-3 text-[15px] leading-none text-white">{trim(shown, shown >= 100 ? 0 : 3)}</p>
+            <p className="mt-1.5 text-xs text-haze">{unit === "options" && shown === 1 ? "option" : unit}</p>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 /** The amortization curve of a series: what is still a live claim, and what has unlocked to writers. */
 export function DecayChart({ halfLifeSec, ageSec, height = 220 }: { halfLifeSec: number; ageSec: number; height?: number }) {
   const now = ageSec / halfLifeSec;
@@ -47,7 +92,7 @@ export function DecayChart({ halfLifeSec, ageSec, height = 220 }: { halfLifeSec:
 
   return (
     <div style={{ height }} role="img"
-      aria-label={`Decay curve. ${pct(alive)} of each option is still alive ${tickTime(ageSec)} after launch; the rest has unlocked to writers. The live share halves every ${tickTime(halfLifeSec)}.`}>
+      aria-label={`Decay curve. ${pct(alive)} of each option is still live ${tickTime(ageSec)} after launch; the rest has unlocked to writers. The live share halves every ${tickTime(halfLifeSec)}.`}>
       <ResponsiveContainer width="100%" height="100%">
         <ComposedChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
           <CartesianGrid stroke={CHART.grid} vertical={false} />
@@ -61,7 +106,7 @@ export function DecayChart({ halfLifeSec, ageSec, height = 220 }: { halfLifeSec:
               return (
                 <TipCard title={`${tickTime(p.t * halfLifeSec)} after launch (${num(p.t, 1)} half-lives)`}
                   rows={[
-                    { color: CHART.live, label: "Still alive", value: pct(p.live) },
+                    { color: CHART.live, label: "Still live", value: pct(p.live) },
                     { color: CHART.unlocked, label: "Unlocked to writers", value: pct(p.unlocked) },
                   ]} />
               );
@@ -78,15 +123,14 @@ export function DecayChart({ halfLifeSec, ageSec, height = 220 }: { halfLifeSec:
   );
 }
 
-/** What the vault holds against what it owes, over time (from indexed snapshots). */
-export function CoverageChart({ history, unit, height = 220 }: {
+/** What the vault holds against what it owes, over time (from indexed snapshots). Fills its positioned parent. */
+export function CoverageChart({ history, unit }: {
   history: { ts: number; vault: number; claims: number; unclaimed: number }[];
   unit: string;
-  height?: number;
 }) {
   const clock = (ts: number) => new Date(ts * 1000).toISOString().slice(11, 16);
   return (
-    <div style={{ height }} role="img" aria-label={`Vault balance against outstanding claims over time, in ${unit}. The vault stays at or above the sum of live claims and unlocked writer collateral.`}>
+    <div className="absolute inset-0" role="img" aria-label={`Vault balance against outstanding claims over time, in ${unit}. The vault stays at or above the sum of live claims and unlocked writer collateral.`}>
       <ResponsiveContainer width="100%" height="100%">
         <ComposedChart data={history} margin={{ top: 8, right: 28, bottom: 0, left: 0 }}>
           <CartesianGrid stroke={CHART.grid} vertical={false} />
@@ -100,8 +144,8 @@ export function CoverageChart({ history, unit, height = 220 }: {
                 <TipCard title={`${clock(p.ts)} UTC`}
                   rows={[
                     { label: "Vault holds", value: `${num(p.vault, 4)} ${unit}` },
-                    { color: CHART.live, label: "Live option claims", value: num(p.claims, 4) },
-                    { color: CHART.unlocked, label: "Unlocked, not yet reclaimed", value: num(p.unclaimed, 4) },
+                    { color: CHART.live, label: "Owed to holders", value: num(p.claims, 4) },
+                    { color: CHART.unlocked, label: "Owed to writers", value: num(p.unclaimed, 4) },
                   ]} />
               );
             }} />
@@ -155,7 +199,7 @@ export function PayoffChart({ strike, premium, isCall, refPrice, base, quote, he
     <div style={{ height }} role="img"
       aria-label={`Payoff of one live ${isCall ? "call" : "put"} option at exercise, in ${quote}, against the price of ${base}. ${premium === null
         ? "Nothing is on offer, so the line shows exercise value before any premium."
-        : `Bought at the best ask of ${num(cost, dp)}, the most it can lose is that premium, and it breaks even at ${num(breakEven, dp)} if exercised now.`} One half-life later the claim has halved, so the break-even moves further from the strike.`}>
+        : `Bought at ${num(cost, dp)}, the most it can lose is that premium, and it breaks even at ${num(breakEven, dp)} if exercised now.`} One half-life later the claim has halved, so the break-even moves further from the strike.`}>
       <ResponsiveContainer width="100%" height="100%">
         <ComposedChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
           <CartesianGrid stroke={CHART.grid} vertical={false} />

@@ -19,7 +19,7 @@ OWN-WORLD: Porcelain ground, flat white panels with indigo hairline borders and 
 
 STORY: With no wallet and no funds, the visitor creates a demo wallet, gets test tokens, writes a call on the five-minute series, watches it decay, reclaims, buys and exercises, then confirms on the Audit screen that the vault covers every claim.
 
-FIRST VIEWPORT: Deep Orbit top bar with logo, four tab chips (the active one white), network chip and wallet chip. Beneath it the four-step guided demo strip. Left, the series table (ticker, strike, half-life, live decay factor, best ask, status). Right, the selected series: decay curve with a moving now-marker, live figures and the oracle reference marked advisory.
+FIRST VIEWPORT: Deep Orbit top bar with logo, four tab chips (the active one white), network chip and wallet chip. Beneath it the guided demo: four named steps, each with a line on what it does, and one spark button. Left, "Pick an option" (name in words with the ticker beneath, halves every, still live, price, for sale). Right, the selected option: one sentence on what it is, Buy and Write, live figures, the decay curve with a moving now-marker, and the oracle reference marked advisory. A glossary of six words closes the screen.
 
 FORM: Top-bar terminal with four tabs, standard web controls, code-led. Signature move: live numerals that tick every frame, with the decay curve's now-marker moving in step. seed: none (pinned) "4-screen trading terminal: Market & Decay Visualizer, Trade & Write, Portfolio & Reclaim, Solvency & Safety Audit" (FLINT PROJECT .pdf).
 

@@ -45,6 +45,8 @@ const BUTTON = {
     solid: "bg-royal text-white hover:bg-orbit disabled:bg-line disabled:text-muted",
     outline: "border border-line bg-white text-orbit hover:border-peri hover:bg-mist disabled:bg-mist disabled:text-muted disabled:hover:border-line",
     ghost: "text-royal hover:bg-royal/8 disabled:text-muted disabled:hover:bg-transparent",
+    // The main action on a Deep Orbit surface when the spark is already in use on the screen.
+    white: "bg-white text-orbit hover:bg-ice disabled:bg-white/10 disabled:text-haze",
     // The secondary action on a Deep Orbit surface.
     glass: "bg-white/10 text-white hover:bg-white/20 disabled:text-haze disabled:hover:bg-white/10",
   },
@@ -131,11 +133,14 @@ export function PanelHead({ title, hint, children }: { title: string; hint?: Rea
   );
 }
 
-/** A readout on a Deep Orbit surface: caps label over a mono figure. Goes inside a `<dl>`. */
-export function Stat({ label, children, big }: { label: string; children: ReactNode; big?: boolean }) {
+/** A readout on a Deep Orbit surface: caps label over a mono figure. Goes inside a `<dl>`. A `swatch` ties it to a chart series. */
+export function Stat({ label, children, big, swatch }: { label: ReactNode; children: ReactNode; big?: boolean; swatch?: string }) {
   return (
     <div className="min-w-0">
-      <dt className="label-caps text-haze">{label}</dt>
+      <dt className="label-caps flex items-center gap-2 text-haze">
+        {swatch && <span aria-hidden="true" className="size-[7px] shrink-0" style={{ background: swatch }} />}
+        {label}
+      </dt>
       <dd className={cx("num mt-2 leading-none text-white", big ? "text-2xl font-medium" : "text-lg")}>{children}</dd>
     </div>
   );

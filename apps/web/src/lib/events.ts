@@ -1,7 +1,7 @@
 // Plain-language summaries of indexed contract events.
 import { tickTime } from "@/components/charts";
 
-import { num, toNumber, trim } from "./format";
+import { num, optionCount, toNumber, trim } from "./format";
 import type { ProtocolEvent, SeriesView } from "./types";
 
 const STATUS = ["active", "settlement only", "paused after a clawback"];
@@ -17,17 +17,17 @@ export function describeEvent(e: ProtocolEvent, series: SeriesView[] = []): stri
     case "series_created":
       return `Series created with a ${tickTime(Number(d.half_life_sec))} half-life`;
     case "option_minted":
-      return `Wrote ${amount(d.active_minted)} options, locking ${amount(d.collateral)} ${collateral}`;
+      return `Wrote ${optionCount(amount(d.active_minted))}, locking ${amount(d.collateral)} ${collateral}`;
     case "ask_placed":
-      return `Listed ${amount(d.active_qty)} options at ${amount(d.price_per_active_unit)} ${quote} each`;
+      return `Listed ${optionCount(amount(d.active_qty))} at ${amount(d.price_per_active_unit)} ${quote} each`;
     case "ask_filled":
-      return `Bought ${amount(d.active_filled)} options for ${amount(d.quote_paid)} ${quote}`;
+      return `Bought ${optionCount(amount(d.active_filled))} for ${amount(d.quote_paid)} ${quote}`;
     case "ask_cancelled":
       return `Cancelled ask #${d.order_id}`;
     case "long_transferred":
-      return `${amount(d.active_amount)} options changed hands`;
+      return `${optionCount(amount(d.active_amount))} changed hands`;
     case "option_exercised":
-      return `Exercised ${amount(d.active_amount)} options: paid ${amount(d.payment_in)} ${proceeds}, received ${amount(d.collateral_out)} ${collateral}`;
+      return `Exercised ${optionCount(amount(d.active_amount))}: paid ${amount(d.payment_in)} ${proceeds}, received ${amount(d.collateral_out)} ${collateral}`;
     case "collateral_reclaimed": {
       const parts = [`${amount(d.collateral, 7)} ${collateral}`];
       if (Number(d.yield_amount) > 0) parts.push(`${amount(d.yield_amount, 7)} yield`);

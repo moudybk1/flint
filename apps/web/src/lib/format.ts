@@ -16,6 +16,9 @@ export function toUnits(input: string, decimals = DECIMALS): bigint | null {
   return units > 0n ? units : null;
 }
 
+/** A number as someone would type it into a field: no grouping, no trailing zeros. */
+export const toInput = (n: number) => n.toFixed(DECIMALS).replace(/\.?0+$/, "");
+
 export const num = (n: number, dp = 2) =>
   n.toLocaleString("en-US", { minimumFractionDigits: dp, maximumFractionDigits: dp });
 
@@ -25,6 +28,13 @@ export const trim = (n: number, dp = 4) => n.toLocaleString("en-US", { maximumFr
 export const pct = (share: number, dp = 2) => `${num(share * 100, dp)}%`;
 
 export const shortAddress = (a: string) => (a.length > 12 ? `${a.slice(0, 4)}…${a.slice(-4)}` : a);
+
+/** "tJQQQ call at 500": what a series is, for people. The ticker stays beside it for the record. */
+export const seriesName = (s: { base: { symbol: string }; isCall: boolean; strike: number }) =>
+  `${s.base.symbol} ${s.isCall ? "call" : "put"} at ${trim(s.strike, 4)}`;
+
+/** "1 option", "0.5 options". Takes the number as it will be shown. */
+export const optionCount = (shown: string) => `${shown} option${shown === "1" ? "" : "s"}`;
 
 export function duration(sec: number): string {
   if (sec < 60) return `${Math.max(0, Math.round(sec))}s`;
@@ -59,5 +69,10 @@ if (typeof window === "undefined" && process.argv?.[1] && import.meta.url === `f
   eq(toUnits(""), null);
   eq(toNumber(245_000_000n), 24.5);
   eq(duration(3_725), "1h 2m");
+  eq(seriesName({ base: { symbol: "XLM" }, isCall: false, strike: 0.5 }), "XLM put at 0.5");
+  eq(optionCount("1"), "1 option");
+  eq(toInput(100), "100");
+  eq(toInput(0.0009), "0.0009");
+  eq(optionCount("0.5"), "0.5 options");
   console.log("format ok");
 }

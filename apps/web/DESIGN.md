@@ -36,12 +36,6 @@ typography:
     fontWeight: 400
     lineHeight: 1.02
     letterSpacing: "-0.04em"
-  statement:
-    fontFamily: "Schibsted Grotesk, ui-sans-serif, system-ui, sans-serif"
-    fontSize: "clamp(1.5rem, 2.55vw, 3rem)"
-    fontWeight: 500
-    lineHeight: 1.18
-    letterSpacing: "-0.025em"
   subhead:
     fontFamily: "Schibsted Grotesk, ui-sans-serif, system-ui, sans-serif"
     fontSize: "clamp(1.5rem, 2vw, 2.125rem)"
@@ -282,11 +276,11 @@ Two indigos, one porcelain, one warm spark; state colours are separate and never
 Landing sections are gradient utilities in `globals.css`. Gradients that carry text are stepped in fixed lengths so copy lands on a stop it passes contrast against.
 - **`bg-dusk`** (hero): Deep Orbit, a periwinkle glow at 30% where the object hangs, and a lit horizon rising from the foot to `--dusk-5`.
 - **`bg-sky`** (mechanism): a pale sky dome (`--dusk-2`) over Porcelain Mist.
-- **`bg-nightfall`** (guarantees): the twilight ramp from Porcelain Mist to Royal Indigo over 34rem, then Deep Orbit by 56rem.
-- **`bg-daybreak`** (statement): a Deep Orbit dome over a lit horizon, an elliptical gradient whose outer edge is `--dusk-2`, so the section's whole bottom edge is one colour.
+- **`bg-nightfall`** (safety): the twilight ramp from Porcelain Mist to Royal Indigo over 27rem, then Deep Orbit by 46rem.
+- **`bg-daybreak`** (interlude): a Deep Orbit dome over a lit horizon, an elliptical gradient whose outer edge is `--dusk-2`, so the section's whole bottom edge is one colour.
 - **`bg-morning`** (writers and buyers): `--dusk-2`, continuing that horizon, to Porcelain Mist over 28rem.
 - **`bg-evening`** (footer): the twilight ramp from `--dusk-1` to Royal Indigo over 17rem, then Deep Orbit by 31rem.
-- **`bg-panel`** (dark panels set on light sections): Deep Orbit lit from below, to `--dusk-6`. **`bg-panel-lit`** (proof cards) is the same with a brighter glow, to `--dusk-5`. **`bg-night`** (interlude) is flat Deep Orbit with the grain.
+- **`bg-panel`** (dark panels set on light sections): Deep Orbit lit from below, to `--dusk-6`. **`bg-panel-lit`** (proof cards) is the same with a brighter glow, to `--dusk-5`. **`bg-night`** (terminal instruments) is flat Deep Orbit with the grain.
 
 **The Twilight Ramp.** Everything between light and dark is one ramp, held as custom properties in `globals.css`: `--dusk-1` `#eaf1fa`, `--dusk-2` `#d2e1f5`, `--dusk-3` `#bbcfef`, `--dusk-4` `#98b1e2`, `--dusk-5` `#7691cf`, `--dusk-6` `#5970b8`, `--dusk-7` `#4353a2`, `--dusk-8` `#353c8e`, then Royal Indigo and Deep Orbit. It was computed in OKLCH: the hue runs from sky blue (254) at the light end to the brand's indigo (275) at the dark end, the way a real dusk does, and chroma is held at or below 0.134, well under Orbit Periwinkle's 0.20, so no band of a gradient reads as neon or as lavender. Dark surfaces stay Deep Orbit; light reaches them as a glow or a horizon, not as a flat stripe. Light surfaces stay Porcelain Mist; the two palest steps are the only tints they take. White text needs `--dusk-6` or darker (4.7:1); Deep Orbit text needs `--dusk-5` or lighter (5.1:1). **The Grain.** Dark and gradient surfaces carry `--grain`, an SVG turbulence tile of white specks at low alpha laid as the top background layer; it stops the long ramps from banding.
 
@@ -314,7 +308,6 @@ Untokenized literals the build reuses: `#8b93ff` (the unlocked swatch beside the
 ### Hierarchy
 - **Display** (400, `clamp(2.5rem, 4.6vw, 5.5rem)`, 1.02, -0.04em): the landing hero headline, two lines.
 - **Headline** (400, `clamp(2.25rem, 4.3vw, 5.25rem)`, 1.02, -0.04em; constant `H2`): landing section headings. The interlude heading is smaller, `clamp(1.75rem, 3vw, 3.5rem)` at 1.08, with its second sentence at 50% white.
-- **Statement** (500, `clamp(1.5rem, 2.55vw, 3rem)`, 1.18, -0.025em): the one large paragraph of the statement section, capped at 23em.
 - **Subhead** (400, `clamp(1.5rem, 2vw, 2.125rem)`, 1.08, -0.025em): what replaces each refused term.
 - **Title** (400, 22px, tight, -0.02em): mechanism step headings. Proof card titles are 18px; writers and buyers item titles are 15px at 600.
 - **Figure** (400, text face, line-height 1): proof card figures at `clamp(3rem, 5.4vw, 5.75rem)`, -0.045em; mechanism stats at `clamp(1.75rem, 2.5vw, 2.75rem)`, -0.03em.
@@ -336,14 +329,13 @@ Untokenized literals the build reuses: `#8b93ff` (the unlocked swatch beside the
 The landing page has no max-width. Its shell (`SHELL`) is a page margin of 16px, 20px from `sm`, and every section is full bleed. From `lg` the content sits on a three-column grid with a 20px gap, and `Guides` draws that grid as dotted vertical lines behind the section (white, Deep Orbit or Haze depending on the surface); below `lg` everything stacks in one column and the guides are hidden. The header is a fixed, transparent 56px bar.
 
 Sections in order:
-- **Header:** logo left, a row of chips right with 1px gaps. It has no surface: a 96px band of backdrop blur fades out downwards behind it, and its ink flips between white and Deep Orbit according to the last `data-tone` marker to reach the top 36px. Section links hide below `lg`; the launch chip stays.
-- **Hero** (`bg-dusk`, at least `max(100svh, 700px)` from `md`): two-line headline at up to 5.75rem and two stacked chips at top left; the object in a square stage centred at 75% of the width and 84% of the viewport height, with two legend tags (a 7px swatch, a caps label, a live figure) placed at fractions of that stage; a foot holding the network, the lede and a live series card that links to that series in the terminal. On a phone the object sits in the flow and the tags become a two-cell row.
-- **Mechanism** (`bg-sky`): three columns: heading and paragraph; a dark `bg-panel` holding two stats, a two-option half-life switch and the scrubbable decay chart; four numbered step cards, each with a line glyph.
+- **Header:** logo left, a row of chips right with 1px gaps. A 96px band of backdrop blur with a thin wash of the current tone (Porcelain Mist at 75%, Deep Orbit at 40%) fades out downwards behind it, and its ink flips between white and Deep Orbit according to the last `data-tone` marker to reach the top 36px. Section links hide below `lg`; the launch chip stays.
+- **Hero** (`bg-dusk`, at least `max(100svh, 700px)` from `md`): two-line headline at up to 5.75rem, one plain sentence saying what the product is, two 48px chips ("Try the live demo", "How it works") and a line on what the demo costs, all at top left; the object in a square stage centred at 75% of the width and 84% of the viewport height, with two legend tags (a 7px swatch, a caps label, a live figure) placed at fractions of that stage; at the foot, right, a live card naming the demo option, its clock and its price, linking to it on Trade.
+- **How it works** (`bg-sky`): the heading over two columns with its paragraph in the third; beneath, a `bg-panel` chart card over two columns (still live, back to the writer, time passed; a radio for the clock; the draggable curves; one sentence with the result for 100 tJQQQ) beside four numbered steps. It fits one laptop viewport.
+- **Sides** (Porcelain Mist): the heading and a paragraph in the first column, then one white hairline card each for buyer and writer: an approved line as its title, three rows (pay or lock, get, risk), one live figure and a 48px chip.
 - **Guarantees** (`bg-nightfall`): label and heading on the light top of the gradient, then five rows on the dark part, separated by dotted rules, each a struck-through term, its replacement and a paragraph. From `lg` the third column holds the object, sticky at full height: it turns a fifth of a revolution and its coral strip grows by a fifth per row, with a counter chip.
-- **Interlude** (`bg-night`): one box with a dotted border and a coral marker on each corner, holding the icon, a heading, a paragraph and two chips beside the object drawn as the dashed lines of its own edges.
-- **Statement** (`bg-daybreak`, at least `max(100svh, 46rem)`): a section label, a chip and one large paragraph.
-- **Sides** (`bg-morning`): a section label and chip, then a one-column list of four writer and buyer items with dotted rules and glyphs beside a two-column sticky `bg-panel` table of the vaults read from chain.
-- **Proof** (Porcelain Mist): section label, chip and heading over three linked cards, each a 16:10 indigo gradient block carrying a step line and a display figure, then two boxed tags, a title and an arrow square.
+- **Interlude** (`bg-daybreak`): one box with a dotted border and a coral marker on each corner, holding the icon, a heading, a paragraph and one 48px chip beside the object drawn as the dashed lines of its own edges. The horizon under the box carries the page from dark to light.
+- **Proof** (`bg-morning`): section label and heading over three linked cards, each a 16:10 indigo gradient block carrying a step line and a display figure, then two boxed tags, a title and an arrow square; beneath them a short text beside a two-column `bg-panel` table of the vaults read from chain.
 - **Faq** (Porcelain Mist to `#e0e7ff`): heading in the first column; seven native `<details name="faq">` rows across the other two.
 - **Footer** (`bg-evening`): the page closes on what it opened with. A section label ("Still halving") opposite one chip for the live series; that series' two shares at the ends of the page as display figures (`Big`: the text face at `clamp(2rem, 7.2vw, 6.75rem)`, tabular digits, the decimals at 45% white, the point and the sign outside the tabular set because this face widens them); an 8px line across the page, coral for the live claim and periwinkle for what has unlocked, with a 2px gap, repainted per frame; a caps caption with the ticker, the half-life, the next halving and the age of the read. Below a dotted rule: three columns (logo and one sentence; terminal links; contract and source links with back to top), then a dotted-ruled row of three caps notes. No wordmark. Before the first read the figures show an ellipsis and the line is an empty track.
 
@@ -374,7 +366,8 @@ Markers are unrounded squares: the 5px coral marker, 3px inside a number box, 6p
 ### Buttons
 Terminal buttons (`Button` in `ui.tsx`) are quiet and exact. Warm buttons are rationed to the next thing to do: the guided demo's current step and a screen's own primary action.
 - **Shape:** 2px radius, weight 600, three heights: 32px (13px text, 12px side padding), 40px (14px, 16px), 48px (15px, 20px).
-- **Spark:** spark gradient, Deep Orbit text, no shadow. Hover `brightness(1.05)`, active `brightness(0.95)`. The primary action of a view and every step of the guided demo.
+- **Spark:** spark gradient, Deep Orbit text, no shadow. Hover `brightness(1.05)`, active `brightness(0.95)`. The primary action of a view, once per view.
+- **White:** white with Deep Orbit text, for the main action on a Deep Orbit surface while the spark is used elsewhere on the screen: the demo strip outside Market, Connect wallet.
 - **Solid:** Royal Indigo with white text, hover Deep Orbit. The default, and the action in a table row (Exercise).
 - **Glass:** white at 10% with white text, hover 20%. The secondary action on a Deep Orbit surface.
 - **Outline:** white with a `line` border, hover border `peri` and fill `mist`.
@@ -383,8 +376,8 @@ Terminal buttons (`Button` in `ui.tsx`) are quiet and exact. Warm buttons are ra
 - **Transition:** background, border, colour, shadow and filter over 150ms.
 
 ### Chips
-- **Action chip (landing; `Action`, `Arrow`):** a label box and an arrow square with a 1px gap between them. Both are 32px high, 26px from `lg`; the label is `LABEL` with 10px side padding; both carry a 12px backdrop blur. `tone` names the surface underneath. Ghost: white at 10% with white text on dark (hover 20%), Deep Orbit at 7% with Deep Orbit text on light (hover 14%). Solid (the primary action): white label on dark (hover Ice), Deep Orbit label on light (hover Royal Indigo), with a coral arrow square that turns apricot on hover. Colours change over 200ms. On hover the 14px arrow leaves to the right while a second enters from the left (500ms, `ease-expo`). A secondary action may drop the arrow square. Inside dark panels the chip stretches to full width with the arrow square at its end.
-- **Nav chip (landing header):** the ghost label box alone, in a row with 1px gaps, ending in the launch chip: a ghost label with a coral arrow square.
+- **Action chip (landing; `Action`, `Arrow`):** a label box and an arrow square with a 1px gap between them. Both are 32px high (`big`: 48px, 13px semibold label, 20px side padding); the label is `LABEL` with 12px side padding; both carry a 12px backdrop blur. `tone` names the surface underneath. Ghost: white at 10% with white text on dark (hover 20%), Deep Orbit at 7% with Deep Orbit text on light (hover 14%). Solid (the primary action): white label on dark (hover Ice), Deep Orbit label on light (hover Royal Indigo), with a coral arrow square that turns apricot on hover. Colours change over 200ms. On hover the 14px arrow leaves to the right while a second enters from the left (500ms, `ease-expo`). A secondary action may drop the arrow square. Inside dark panels the chip stretches to full width with the arrow square at its end.
+- **Nav chip (landing header):** the ghost label box alone, in a row with 1px gaps, ending in "Open the app": a ghost label with a coral arrow square.
 - **Section label (`SectionLabel`, `Marker`):** a 5px coral square with a `LABEL` line 16px beneath it, placed at the top left of a section, usually opposite a chip at the top right. In the mechanism and FAQ sections the marker stands alone above the heading; in the footer it is white.
 - **Number box (`No`):** an 18px-high box, Deep Orbit at 8% (white at 10% on dark), holding a 3px square and a two-digit numeral in `num` at 10px. Numbers the mechanism steps and FAQ rows.
 - **Badge (terminal):** 24px square-cornered box, 12px medium text, 1px border, 6px square plus label. Tones: ok (`#e9f7f5` / border `#bfe7e2` / `ok-ink`), warn (`#fef5d7` / `#f7d58a` / `warn-ink`), alert (`#ffe9ee` / `#fbb6c5` / `#be123c`), neutral (`mist` / `line` / `muted`), indigo (`#eef0ff` / `#cfd3f7` / `royal`).
@@ -393,10 +386,10 @@ Terminal buttons (`Button` in `ui.tsx`) are quiet and exact. Warm buttons are ra
 
 ### Cards / Containers
 - **Panel (terminal):** white, 1px `line` border, no radius, no shadow. Head: 20px side padding, 14px vertical, bottom hairline; the title is `label-caps` preceded by a 5px coral square, with an optional 13px hint in `muted`.
-- **Stage (terminal, `Screen` in `terminal.tsx`):** the head of every screen, continuous with the header: `bg-panel` (Deep Orbit lit from below), the screen's name as a 28px semibold `h1`, one sentence in Ice (hidden below `sm`), and on the right the screen's readouts (`Stat`: `label-caps` in Haze over an 18px `num` figure in white). Its foot, above a dotted rule of white at 25%, is the guided demo.
-- **Guided demo strip:** four 24px numbered squares (done: a check on white at 15%; current: spark; to do: a white 25% outline), the current step's title and one line about it, its one spark button, and Hide. Only the current step is spelled out. Hidden, it is restored from the footer.
+- **Stage (terminal, `Screen` in `terminal.tsx`):** the head of every screen, continuous with the header: `bg-panel` (Deep Orbit lit from below), the screen's name as a 28px semibold `h1`, one sentence in Ice, and on the right the screen's readouts (`Stat`: `label-caps` in Haze over an 18px `num` figure in white). Its foot, above a dotted rule of white at 25%, is the guided demo.
+- **Guided demo strip:** the four steps by name (Fund, Write, Reclaim, Exercise), each with a 20px numbered square (done: a check; current: spark), the current one on a lighter cell. On Market every step has a line of description and the current step's button is spark; on the other screens it is one row with a white button. Hidden, it is restored from a header chip or, below `lg`, from the footer.
 - **Instrument (terminal):** a `bg-night` section standing directly on the porcelain ground, never inside a white panel: 20px padding, the ticker at 20px `num` semibold, its actions (spark, then glass), large live readouts (`Stat big`, 24px), a 6px share bar (coral still alive, periwinkle unlocked, a 2px surface gap between them, repainted per frame) and the charts. A dotted rule of white at 25% separates its parts.
-- **Dark panel (landing):** `bg-panel`, 16px padding (20px from `lg`), white text, internal dotted rules of white at 25%. Holds the mechanism chart and the vault table.
+- **Dark panel (landing):** `bg-panel`, 16px padding (24px from `lg`), white text, internal dotted rules of white at 25%. Holds the mechanism chart and the vault table.
 - **Step card and FAQ row (landing):** white at 55% with an 8px backdrop blur, stacked with 1px gaps. An open FAQ row is white at 80%.
 - **Hero series card and tag:** Deep Orbit at 55 to 60%, 1px border of white at 15%, 12px backdrop blur; cells inside are white at 7% with 1px gaps.
 - **Proof card:** a link whose top is a 16:10 `bg-panel-lit` block with 16px padding; tags, title and an arrow square (Deep Orbit at 7%, coral on hover) sit beneath it on the page ground.
@@ -414,7 +407,7 @@ Terminal buttons (`Button` in `ui.tsx`) are quiet and exact. Warm buttons are ra
 
 ### Navigation
 - **Landing header:** fixed 56px, no background, logo left (the dark-surface and light-surface logos cross-fade over 300ms as the tone flips), chips right.
-- **Terminal header:** sticky Deep Orbit bar: logo, four `label-caps` tabs 32px high with 1px gaps (white at 10%, hover 20%; active is solid white with Deep Orbit text), from `xl` a chip naming any reference price that is stale (a 6px amber square, linking to the Audit screen's feeds), the network box from `lg`, and the wallet button (spark gradient with Deep Orbit text when disconnected, white at 10% when connected).
+- **Terminal header:** sticky Deep Orbit bar: logo, four `label-caps` tabs 32px high with 1px gaps (white at 10%, hover 20%; active is solid white with Deep Orbit text), from `xl` a chip naming any reference price that is stale (a 6px amber square, linking to the Audit screen's feeds), the network box from `lg`, and the wallet button (white with Deep Orbit text when disconnected, white at 10% when connected).
 - **Terminal footer:** white with a top hairline, one `label-caps` line in `muted`, and the link that brings back a hidden guided demo.
 
 ### Tables
@@ -436,7 +429,7 @@ The landing page's one authored object (`src/components/sculpture.tsx`), rendere
 
 ### Landing motion
 - **First viewport (CSS):** `enter` (fade-up 12px, 0.5s `ease-expo`, delay `--i × 22ms + 30ms`) and `enter-rise` (headline lines rise 108% from a clipped baseline, 0.8s, delay `--i × 70ms + 20ms`). The source caps `--i` at 20, which starts at 470ms and lands at 970ms; the hero uses up to 12.
-- **Scroll (GSAP, inside `useMotion`):** headings marked `data-split` split by line and rise 108% (1s, `expo.out`, 0.09s stagger); `[data-reveal]` blocks fade from 20px (0.8s, `expo.out`, 0.1s delay, 0.08s stagger); the column guides are drawn downwards as each section arrives (1.8s, `expo.out`, 0.12s stagger); the statement is read in a word at a time, from 30% to full opacity, on a 0.5 scrub; the coral strike crosses each refused term on a 0.4 scrub and rows other than the active one drop to 40% opacity; the decay curves are drawn by scroll and never undrawn (`drawWithScroll`, catch-up 0.6s `power2.out`), after which the marker walks the first half-life once (2.6s, `power2.inOut`, cancelled on first touch). As the hero leaves, the object turns by a third of a revolution. At 768px and wider only, the hero copy and foot lift and fade and the object's stage drifts down on scrub. Lenis smooths scroll at lerp 0.11.
+- **Scroll (GSAP, inside `useMotion`):** headings marked `data-split` split by line and rise 108% (1s, `expo.out`, 0.09s stagger); `[data-reveal]` blocks fade from 20px (0.8s, `expo.out`, 0.1s delay, 0.08s stagger); the column guides are drawn downwards as each section arrives (1.8s, `expo.out`, 0.12s stagger); the coral strike crosses each refused term on a 0.4 scrub and rows other than the active one drop to 40% opacity; the decay curves are drawn by scroll and never undrawn (`drawWithScroll`, catch-up 0.6s `power2.out`), after which the marker walks the first half-life once (2.6s, `power2.inOut`, cancelled on first touch). As the hero leaves, the object turns by a third of a revolution. At 768px and wider only, the hero copy and foot lift and fade and the object's stage drifts down on scrub. Lenis smooths scroll at lerp 0.11.
 - **Ambient (CSS):** glyph dots travel along their paths (`march`, 14s linear, infinite); the interlude's orbits turn (`spin-slow`, 90s linear, infinite); the network dot pulses.
 - **Hover:** chip arrows swap over 500ms `ease-expo`; colour changes take 200ms.
 
