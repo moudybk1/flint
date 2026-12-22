@@ -296,6 +296,8 @@ export function StartButton() {
 type DemoFlags = { wrote?: number; reclaimed?: boolean; bought?: number; exercised?: boolean };
 const WRITE = { collateral: 1n * UNIT, price: toUnits("20")!, ttlSec: 3_600 };
 const BUY_QTY = UNIT / 2n;
+// The same words whatever the size: the size follows the book while a purchase is pending.
+const BUY = "Buy options";
 
 function DemoGuide() {
   const { wallet } = useWallet();
@@ -319,14 +321,17 @@ function DemoGuide() {
   const boughtSeries = series.data?.series.find((s) => s.id === flags.bought);
   // Only needed while step four is waiting for a purchase.
   const book = useApi<OrderbookView>(current === 3 && !flags.bought && demo ? `/api/v1/series/${demo.id}/orderbook` : null, 5_000);
-  // Buy up to half an option from the cheapest ask that will still hold at least 2 tUSDC worth when the order lands.
-  const offer = demo && book.data?.asks
+  // Buy up to half an option from the cheapest ask that will still hold at least 2 tUSDC worth when the order lands. The next two stand by.
+  const offers = (demo && book.data ? book.data.asks : [])
     .filter((a) => a.seller !== wallet?.address)
-    .map((a) => ({ ask: a, left: sizeForExecution(BigInt(a.raw.qty), demo.halfLifeSec) }))
-    .find((o) => (o.left * BigInt(o.ask.raw.price)) / UNIT >= 2n * UNIT);
-  const ask = offer ? offer.ask : undefined;
-  const buyQty = offer ? ((offer.left < BUY_QTY ? offer.left : BUY_QTY) / 100_000n) * 100_000n : 0n;
-  const buyLabel = `Buy ${trim(toNumber(buyQty), 2)} options`;
+    .map((ask) => {
+      const left = sizeForExecution(BigInt(ask.raw.qty), demo!.halfLifeSec);
+      return { ask, left, qty: ((left < BUY_QTY ? left : BUY_QTY) / 100_000n) * 100_000n };
+    })
+    .filter((o) => (o.left * BigInt(o.ask.raw.price)) / UNIT >= 2n * UNIT)
+    .slice(0, 3);
+  const offer = offers.at(0);
+  const buySize = offer ? trim(toNumber(offer.qty), 2) : "";
 
   const getFunds = useFaucet();
 
@@ -341,9 +346,8 @@ function DemoGuide() {
     if (ok) setFlags({ ...flags, reclaimed: true });
   };
   const buy = async () => {
-    if (!demo || !ask) return;
-    const cost = (buyQty * BigInt(ask.raw.price)) / UNIT;
-    const ok = await run(buyLabel, (s) => actions.fillAsk(s, BigInt(ask.orderId), buyQty, cost + 1n));
+    if (!demo || !offer) return;
+    const ok = await run(BUY, (s) => actions.fillFirst(s, offers.map(({ ask, qty }) => ({ orderId: BigInt(ask.orderId), qty, maxQuote: (qty * BigInt(ask.raw.price)) / UNIT + 1n }))));
     if (ok) setFlags({ ...flags, bought: demo.id });
   };
   const exercise = async () => {
@@ -400,17 +404,17 @@ function DemoGuide() {
       about: "Now the buyer’s side: pay the strike, receive tJQQQ.",
       body: flags.bought && bought
         ? <>You hold <LiveNum dp={5} {...live} value={() => bought.activeLong * decayMultiplier(elapsed(portfolio.data!, portfolio.at), bought.halfLifeSec)} /> options. Exercising pays the strike and delivers tJQQQ from the vault.</>
-        : ask && demo
-          ? <>Buys {trim(toNumber(buyQty), 2)} options at {num(ask.price)} tUSDC each. Next you exercise them: {trim(demo.strike, 2)} tUSDC in, 1 tJQQQ out, per option.</>
+        : offer && demo
+          ? <>Buys {buySize} options at {num(offer.ask.price)} tUSDC each. Next you exercise them: {trim(demo.strike, 2)} tUSDC in, 1 tJQQQ out, per option.</>
           : "Buys half an option, then exercises it for the real asset.",
       action: flags.bought
         ? <Button {...cta} busy={pending === "Exercise"} disabled={!!pending || !bought} onClick={exercise}>Exercise</Button>
-        : <Button {...cta} busy={!!pending && pending.startsWith("Buy")} disabled={!!pending || !ask} onClick={buy}>{ask ? buyLabel : book.data ? "Waiting for an ask" : "Reading the book"}</Button>,
+        : <Button {...cta} busy={pending === BUY} disabled={!!pending || !offer} onClick={buy}>{offer ? `Buy ${buySize} options` : book.data ? "Waiting for an ask" : "Reading the book"}</Button>,
     },
   ];
   const now = steps[current];
   // Only this strip's own actions: a ticket's transaction must not read as the demo's.
-  const working = !!now && ["Get test funds", "Write a call", "Reclaim collateral", "Exercise", buyLabel].includes(pending ?? "");
+  const working = !!now && ["Get test funds", "Write a call", "Reclaim collateral", "Exercise", BUY].includes(pending ?? "");
   const body = now
     ? working ? now.wait ?? "Waiting for Testnet to confirm. Usually under ten seconds." : now.body
     : current === -1

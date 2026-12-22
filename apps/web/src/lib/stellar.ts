@@ -238,6 +238,9 @@ function widen(data: SorobanDataBuilder, extra: MayTouch) {
     .setResourceFee(BigInt(resourceFee) + 200_000n);
 }
 
+/** The call certainly changed nothing: it was refused in simulation, or it failed on-chain. Only then is it safe to try something else. */
+export class NothingTaken extends Error {}
+
 /** Simulates, budgets, signs, submits and waits for one contract call. `mayTouch` gets the simulated result. */
 export async function invoke<T = unknown>(
   signer: Signer,
@@ -249,7 +252,7 @@ export async function invoke<T = unknown>(
   const account = await server.getAccount(signer.address);
   const raw = invocation(account, contractId, method, args);
   const sim = await server.simulateTransaction(raw, { cpuInstructions: INSTRUCTION_LEEWAY });
-  if (rpc.Api.isSimulationError(sim)) throw new Error(explain(sim.error));
+  if (rpc.Api.isSimulationError(sim)) throw new NothingTaken(explain(sim.error));
   if (mayTouch && sim.result) widen(sim.transactionData, mayTouch(scValToNative(sim.result.retval) as T));
   const prepared = rpc.assembleTransaction(raw, sim).build();
 
@@ -268,14 +271,13 @@ export async function invoke<T = unknown>(
   }
   // It has been sent by now, so a node that stops answering means "not confirmed", never "try again".
   const done = await server.pollTransaction(sent.hash, { attempts: 40, sleepStrategy: () => 1_000 }).catch(() => undefined);
+  // Simulation catches contract errors before anything is sent, so failing here
+  // means chain state moved between preparing and executing.
+  if (done?.status === rpc.Api.GetTransactionStatus.FAILED) {
+    throw new NothingTaken("The transaction failed on-chain because the series moved on while it was in flight. Nothing was taken beyond the network fee. Please try again.");
+  }
   if (done?.status !== rpc.Api.GetTransactionStatus.SUCCESS) {
-    // Simulation catches contract errors before anything is sent, so reaching
-    // this means chain state moved between preparing and executing.
-    throw new Error(
-      done?.status === rpc.Api.GetTransactionStatus.FAILED
-        ? "The transaction failed on-chain because the series moved on while it was in flight. Nothing was taken beyond the network fee. Please try again."
-        : "The network did not confirm the transaction in time. Check your wallet's history before retrying.",
-    );
+    throw new Error("The network did not confirm the transaction in time. Check your wallet's history before retrying.");
   }
   return { hash: sent.hash, value: (done.returnValue ? scValToNative(done.returnValue) : undefined) as T };
 }
@@ -440,6 +442,18 @@ export const actions = {
       arg.i128(activeQty),
       arg.i128(maxQuote),
     ]),
+  /** Buys from the first of these offers that still has it: another buyer can empty one while this purchase is in flight. */
+  fillFirst: async (s: Signer, offers: { orderId: bigint; qty: bigint; maxQuote: bigint }[]) => {
+    for (const [i, o] of offers.entries()) {
+      try {
+        return await actions.fillAsk(s, o.orderId, o.qty, o.maxQuote);
+      } catch (err) {
+        // Anything less certain than "nothing was taken" must not lead to a second purchase.
+        if (!(err instanceof NothingTaken) || i === offers.length - 1) throw err;
+      }
+    }
+    throw new Error("Nothing is for sale right now.");
+  },
   cancelAsk: (s: Signer, orderId: bigint) =>
     invoke<null>(s, book, "cancel_ask", [arg.address(s.address), arg.u64(orderId)]),
   exercise: (s: Signer, seriesId: number, activeQty: bigint) =>

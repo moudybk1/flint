@@ -1,8 +1,9 @@
 // A crowd of fresh accounts runs the guided demo's steps on one new series:
-// everyone lists at the same moment, everyone buys, then half exercise while
-// the other half reclaim, and the halves swap. Every transaction has to land.
+// everyone lists at the same moment, everyone buys (in pairs after the same ask,
+// which has enough for one), then half exercise while the other half reclaim,
+// and the halves swap. Everyone has to get through every step.
 //
-//   node scripts/demo-load.ts [visitors=12]
+//   node scripts/demo-load.ts [visitors=12]   (an even number, 4 or more)
 import { Keypair } from "@stellar/stellar-sdk";
 
 import { sizeForExecution } from "../apps/web/src/lib/decay-math.ts";
@@ -44,8 +45,8 @@ const reclaim = (s: Signer) => actions.reclaim(s, id);
 const exercise = async (s: Signer) => actions.exercise(s, id, sizeForExecution((await flint.account(s.address, id)).active_long, HALF_LIFE) / 2n);
 
 const orders = await together("write", async (s) => (await actions.mintAndAsk(s, id, UNIT, 20n * UNIT, 600)).value[0]);
-// Everyone buys from the next one along, so no two are after the same ask.
-await together("buy", (s, n) => actions.fillAsk(s, orders[(n + 1) % count]!, UNIT / 2n, 11n * UNIT));
+// Each pair is after the same ask, and what one leaves is too little for the other, who has to move on to the next.
+await together("buy", (s, n) => actions.fillFirst(s, [2, 3].map((next) => ({ orderId: orders[(n - (n % 2) + next) % count]!, qty: (UNIT * 7n) / 10n, maxQuote: 15n * UNIT }))));
 // The first exercises pay out to writers whose reclaim was simulated before there was anything to pay.
 await Promise.all([together("exercise", exercise, even), together("reclaim", reclaim, odd)]);
 await Promise.all([together("exercise", exercise, odd), together("reclaim", reclaim, even)]);
