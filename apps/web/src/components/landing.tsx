@@ -880,11 +880,16 @@ function Big({ value }: { value: () => number }) {
   const part = useRef<HTMLSpanElement>(null);
   const fn = useRef(value);
   fn.current = value;
-  useEffect(() => onFrame(() => {
-    const [a, b] = fn.current().toFixed(4).split(".");
-    if (whole.current && whole.current.textContent !== a) whole.current.textContent = a;
-    if (part.current && part.current.textContent !== b) part.current.textContent = b;
-  }), []);
+  useEffect(() => {
+    const paint = () => {
+      const [a, b] = fn.current().toFixed(4).split(".");
+      if (whole.current && whole.current.textContent !== a) whole.current.textContent = a;
+      if (part.current && part.current.textContent !== b) part.current.textContent = b;
+    };
+    // Once now, so the figure is never empty while the first frame is pending (a background tab gets none).
+    paint();
+    return onFrame(paint);
+  }, []);
   return (
     <span className="tracking-[-0.04em]">
       <span ref={whole} className="tabular-nums" />.<span ref={part} className="tabular-nums text-white/45" />%
