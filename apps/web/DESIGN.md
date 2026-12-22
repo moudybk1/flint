@@ -424,7 +424,7 @@ Native `<details>` sharing one `name`, so opening a row closes the others. The s
 `LiveNum` and `LiveText` (`src/lib/live.tsx`) repaint their own text nodes from one shared frame loop, without re-rendering React, projecting decay forward from the last chain read. Under `prefers-reduced-motion` the loop steps once a second instead of every frame; the figures stay live.
 
 ### Charts
-Terminal (`charts.tsx`, on a chart card): grid lines `chart-grid`, horizontal only; axis ticks 11px Azeret Mono in Haze; series strokes 2px with a 12 to 14% area fill; the now-marker is a dashed `chart-strong` line with two 5px dots ringed in the surface colour; tooltips are white Lift cards. Chart animation is off. Legends are an 18px line sample plus a 12px Ice label.
+Terminal (`charts.tsx`, on a chart card; the payoff chart draws one option in coral twice, solid if exercised now and dashed one half-life later, with the strike as a thin solid rule and the advisory reference price as the dashed bright one): grid lines `chart-grid`, horizontal only; axis ticks 11px Azeret Mono in Haze; series strokes 2px with a 12 to 14% area fill; the now-marker is a dashed `chart-strong` line with two 5px dots ringed in the surface colour; tooltips are white Lift cards. Chart animation is off. Legends are an 18px line sample plus a 12px Ice label.
 
 Landing (mechanism panel): six dotted vertical lines of white at 25%, one per half-life; series strokes 1.5px in `CHART.live` and `CHART.unlocked` with a 10% fill under the live curve; a dashed marker of white at 80% carrying two 9px square points ringed in Deep Orbit and a 24px white square handle; ticks in `num` at 10px in Haze. A native range input laid over the plot handles pointer, touch and keyboard.
 

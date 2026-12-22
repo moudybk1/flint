@@ -113,3 +113,78 @@ export function CoverageChart({ history, unit, height = 220 }: {
     </div>
   );
 }
+
+const signed = (v: number, dp: number) => `${v > 0 ? "+" : v < 0 ? "-" : ""}${num(Math.abs(v), dp)}`;
+
+/**
+ * Profit or loss of one live option at exercise, against the price of the underlying.
+ * The dashed line is the same option one half-life later: the claim has halved, so it needs
+ * twice the move to earn the premium back. `premium` is null when nothing is on offer.
+ */
+export function PayoffChart({ strike, premium, isCall, refPrice, base, quote, height = 200 }: {
+  strike: number; premium: number | null; isCall: boolean; refPrice: number | null; base: string; quote: string; height?: number;
+}) {
+  const cost = premium ?? 0;
+  const dp = strike < 10 ? 4 : 2;
+  const side = isCall ? 1 : -1;
+  const breakEven = strike + side * cost;
+  const { data, lo, hi, ticks } = useMemo(() => {
+    // Wide enough to hold the strike, both break-evens and the reference price, then widened to round ticks.
+    const marks = [strike, breakEven, strike + side * 2 * cost, refPrice ?? strike].filter((x) => x > 0);
+    const pad = Math.max(strike * 0.12, (Math.max(...marks) - Math.min(...marks)) * 0.2);
+    const from = Math.max(0, Math.min(...marks) - pad);
+    const raw = (Math.max(...marks) + pad - from) / 5;
+    const pow = 10 ** Math.floor(Math.log10(raw));
+    const step = pow * [1, 2, 2.5, 5, 10].find((k) => k * pow >= raw)!;
+    const first = Math.floor(from / step);
+    const ticks = Array.from({ length: Math.ceil((Math.max(...marks) + pad) / step) - first + 1 }, (_, i) => (first + i) * step);
+    const lo = ticks[0], hi = ticks[ticks.length - 1];
+    const xs = [...new Set([...Array.from({ length: 49 }, (_, i) => lo + ((hi - lo) * i) / 48), ...marks])].sort((a, b) => a - b);
+    return {
+      lo, hi, ticks,
+      data: xs.map((x) => {
+        const value = Math.max(side * (x - strike), 0);
+        return { x, now: value - cost, later: value / 2 - cost };
+      }),
+    };
+  }, [strike, cost, side, breakEven, refPrice]);
+  const refShown = refPrice !== null && refPrice > lo && refPrice < hi;
+  const refRight = (refPrice ?? strike) >= strike;
+
+  return (
+    <div style={{ height }} role="img"
+      aria-label={`Payoff of one live ${isCall ? "call" : "put"} option at exercise, in ${quote}, against the price of ${base}. ${premium === null
+        ? "Nothing is on offer, so the line shows exercise value before any premium."
+        : `Bought at the best ask of ${num(cost, dp)}, the most it can lose is that premium, and it breaks even at ${num(breakEven, dp)} if exercised now.`} One half-life later the claim has halved, so the break-even moves further from the strike.`}>
+      <ResponsiveContainer width="100%" height="100%">
+        <ComposedChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
+          <CartesianGrid stroke={CHART.grid} vertical={false} />
+          <XAxis dataKey="x" type="number" domain={[lo, hi]} ticks={ticks} tickFormatter={(v: number) => trim(v, dp)} tick={AXIS} tickLine={false} axisLine={{ stroke: CHART.grid }} tickMargin={8} />
+          <YAxis tickCount={5} tickFormatter={(v: number) => trim(v, dp)} tick={AXIS} tickLine={false} axisLine={false} width={52} />
+          <Tooltip cursor={{ stroke: CHART.text, strokeWidth: 1 }} isAnimationActive={false}
+            content={({ active, payload }) => {
+              const p = payload?.[0]?.payload as { x: number; now: number; later: number } | undefined;
+              if (!active || !p) return null;
+              return (
+                <TipCard title={`${base} at ${num(p.x, dp)} ${quote}`}
+                  rows={[
+                    { color: CHART.live, label: "Exercised now", value: signed(p.now, dp) },
+                    { label: "One half-life later", value: signed(p.later, dp) },
+                  ]} />
+              );
+            }} />
+          <ReferenceLine y={0} stroke={CHART.text} strokeWidth={1} />
+          <ReferenceLine x={strike} stroke={CHART.text} strokeWidth={1}
+            label={{ value: "Strike", position: refRight ? "insideTopRight" : "insideTopLeft", fill: CHART.text, fontSize: 11, fontWeight: 600, offset: 6 }} />
+          {refShown && (
+            <ReferenceLine x={refPrice} stroke={CHART.strong} strokeWidth={1.5} strokeDasharray="6 4"
+              label={{ value: "Reference", position: refRight ? "insideTopLeft" : "insideTopRight", fill: CHART.strong, fontSize: 11, fontWeight: 600, offset: 6 }} />
+          )}
+          <Line dataKey="later" type="linear" stroke={CHART.live} strokeWidth={2} strokeDasharray="3 5" dot={false} isAnimationActive={false} activeDot={{ r: 4, stroke: CHART.surface, strokeWidth: 2 }} />
+          <Line dataKey="now" type="linear" stroke={CHART.live} strokeWidth={2} dot={false} isAnimationActive={false} activeDot={{ r: 4, stroke: CHART.surface, strokeWidth: 2 }} />
+          {premium !== null && <ReferenceDot x={breakEven} y={0} r={5} fill={CHART.live} stroke={CHART.surface} strokeWidth={2} />}
+        </ComposedChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}

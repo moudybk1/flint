@@ -82,12 +82,32 @@ On chain the multiplier is `2^−k · e^(−ln2 · r / H)` for `Δt = kH + r`. T
 
 Fees: 5 bps on exercise, taken out of the strike payment (the buyer pays exactly strike × quantity). The book charges nothing.
 
+### Verified on Testnet
+
+`pnpm verify:testnet` funds two fresh accounts and runs the whole lifecycle against the deployed contracts. This is the run of 22 December 2026; every run produces a new set.
+
+| # | Step | Transaction |
+| --- | --- | --- |
+| 1 | Friendbot funded both accounts; faucet sent 10.0000000 tJQQQ to the writer | [`306a5fd56445d481d1fbba4a8eca5f9729e67f4b024ded07c5c8a895c680c437`](https://stellar.expert/explorer/testnet/tx/306a5fd56445d481d1fbba4a8eca5f9729e67f4b024ded07c5c8a895c680c437) |
+| 2 | Faucet sent 10000.0000000 tUSDC to the buyer | [`7600b43028c7e41c0e06dd9b0ce041d1582b13e6df40207f18f4edc6f6001f83`](https://stellar.expert/explorer/testnet/tx/7600b43028c7e41c0e06dd9b0ce041d1582b13e6df40207f18f4edc6f6001f83) |
+| 3 | Created five-minute series #32 | [`c1517795b159c4340cfe7c5919d256f57150d3382f366ca1f3f06df0e56e3cfb`](https://stellar.expert/explorer/testnet/tx/c1517795b159c4340cfe7c5919d256f57150d3382f366ca1f3f06df0e56e3cfb) |
+| 4 | Writer locked 1.9999999 tJQQQ and listed 1.9999999 options at 20 tUSDC | [`248d24f623b2620848c5facbc3badf056e16d03dccbf189769fc3f4798acd5a9`](https://stellar.expert/explorer/testnet/tx/248d24f623b2620848c5facbc3badf056e16d03dccbf189769fc3f4798acd5a9) |
+| 5 | Buyer bought 0.5000000 options; writer received 10.0000000 tUSDC of premium | [`a0d3f1bc13053ab884a07dd7fb63258853bfffa5af7a9895354636ea78759e72`](https://stellar.expert/explorer/testnet/tx/a0d3f1bc13053ab884a07dd7fb63258853bfffa5af7a9895354636ea78759e72) |
+| 6 | Anyone can checkpoint the decay factor: now 0.901250 | [`89f9682a9d6a301cc4f507df3de6be26f5b94c7cbebd56b300e2fcaccd458928`](https://stellar.expert/explorer/testnet/tx/89f9682a9d6a301cc4f507df3de6be26f5b94c7cbebd56b300e2fcaccd458928) |
+| 7 | Writer reclaimed 0.1974990 tJQQQ of decayed collateral without closing the position | [`299b6ff7a3ee8cc3c9d66bcb3e2527fa561a7c7686255291e243440698c1db3b`](https://stellar.expert/explorer/testnet/tx/299b6ff7a3ee8cc3c9d66bcb3e2527fa561a7c7686255291e243440698c1db3b) |
+| 8 | Buyer exercised 0.4253335 options: paid 212.6667500 tUSDC, received 0.4253335 tJQQQ | [`41a4733e77c5a69bcb354aaa1729d20d48907b8cc9e789c1026d83a12a241ad3`](https://stellar.expert/explorer/testnet/tx/41a4733e77c5a69bcb354aaa1729d20d48907b8cc9e789c1026d83a12a241ad3) |
+| 9 | Writer collected 212.5604166 tUSDC of exercise proceeds | [`6b976c20fde105cac9c2ea2883ae751c6360f2366104c014035f25ca765594e8`](https://stellar.expert/explorer/testnet/tx/6b976c20fde105cac9c2ea2883ae751c6360f2366104c014035f25ca765594e8) |
+| 10 | Writer cancelled the rest of the ask | [`b537359a8130d646a1c5f4b3ece11cbb7b42c67afb276913bba5b62706639df4`](https://stellar.expert/explorer/testnet/tx/b537359a8130d646a1c5f4b3ece11cbb7b42c67afb276913bba5b62706639df4) |
+| 11 | Series #32 is solvent at 100.00% coverage; the vault holds 1.3408837 tJQQQ | read only |
+
+The clawback drill on series #4 is two more: the issuer's clawback [`2ef33aec104e04e1e3d8a5472d641143d56bae51d747557f734c2305f583a858`](https://stellar.expert/explorer/testnet/tx/2ef33aec104e04e1e3d8a5472d641143d56bae51d747557f734c2305f583a858) and the write-down anyone may trigger [`71ebad56ae697879620fb41413faa76300a9353214c9a52d1f90693bc422bfea`](https://stellar.expert/explorer/testnet/tx/71ebad56ae697879620fb41413faa76300a9353214c9a52d1f90693bc422bfea).
+
 ### Web app and API
 
 `apps/web` is one Next.js 15 app.
 
 - **Landing** (`/`): laid out after the SharpLink reference. A chrome emblem rendered in WebGL and bound to the live demo series (its coral strip shortens as the claim decays), a decay chart you can drag through time, a sticky list of the five guarantees, the live vault table, the clawback drill and an FAQ.
-- **Terminal** (`/app`): Market and decay visualiser, Trade and write, Portfolio and reclaim, Solvency and safety audit.
+- **Terminal** (`/app`): Market (decay curve and payoff at exercise for each series), Trade and write, Portfolio and reclaim, Solvency and safety audit.
 - **API** (`/api/v1`): chain reads shaped for the UI, plus an index in SQLite (`node:sqlite`, stored in `apps/web/.data/flint.db`). Reads are cached for four seconds; an older one is still served for up to thirty more while a fresh read loads behind it, so pages never wait on the chain for data they already have. Every view carries its chain timestamp, so decaying figures stay exact, and the cache is dropped after each transaction.
 
 | Endpoint | Returns |
@@ -134,6 +154,7 @@ Flint_Protocol_Brand_Kit/   logo, palette, type and usage rules
 These are places where the build differs from a literal reading of the brief, or where Testnet forced a choice.
 
 - **Constructors, not `initialize`.** Contracts are configured atomically at deploy time with `__constructor`, which removes the front-running window an `initialize` function has.
+- **No MetaMask.** The brief names it beside Varial, but MetaMask's Stellar connector (`@metamask/connect-stellar` 0.3.0) only signs for Mainnet, and Flint is on Testnet. The wallet menu offers the kit's Testnet-capable wallets and the built-in demo wallet.
 - **Mocks are labelled as mocks.** The yield venue and the tJQQQ price feed are test contracts. The feed imitates market hours, so tJQQQ reads "stale" at weekends by design. Exercise still works then, which is the point.
 - **XLM staleness is relaxed to one hour on Testnet.** The real oracle networks update their Testnet feeds far less often than on Mainnet. tJQQQ keeps the production parameters (300 s, 150 bps).
 - **Minimum half-life is five minutes**, which is what the guided demo uses. The long-dated series halve every seven days.
@@ -148,4 +169,4 @@ Logo, palette and type rules are in `Flint_Protocol_Brand_Kit/`. The interface u
 
 ## License
 
-MIT.
+MIT. See [LICENSE](LICENSE).
