@@ -24,3 +24,4 @@ deployments/testnet-deploy.log
 **/.impeccable/hook.cache.json
 
 .DS_Store
+.vercel

@@ -37,9 +37,12 @@ export async function respond(work: () => Promise<unknown> | unknown): Promise<R
  * A read past its ttl is still served for this long while a fresh one loads behind it, so a page
  * never waits on the chain for data it already has. Views carry their chain timestamp, so decay
  * stays exact; anything else is at most one poll behind. `invalidate()` after a transaction drops
- * everything, so your own actions are never served stale.
+ * everything that can still change, so your own actions are never served stale.
+ *
+ * A serverless host freezes that reload once the response is out, and each instance has its own
+ * cache, so there a read past its ttl waits for the chain instead.
  */
-const STALE_MS = 30_000;
+const STALE_MS = process.env.VERCEL ? 0 : 30_000;
 const cache = new Map<string, { at: number; value: Promise<unknown>; next?: Promise<unknown> }>();
 function cached<T>(key: string, ttlMs: number, load: () => Promise<T>): Promise<T> {
   const hit = cache.get(key);
@@ -61,6 +64,15 @@ function cached<T>(key: string, ttlMs: number, load: () => Promise<T>): Promise<
 const LIVE_TTL = 4_000;
 /** Demo series past the precision floor change only when someone reclaims from them. */
 const RETIRED_TTL = 10 * 60_000;
+/** Simulations sent to the RPC at once. The public one turns away a larger burst ("preflight queue full"). */
+const RPC_BURST = 48;
+
+/** `load` over `items`, `size` at a time, in order. */
+async function inBatches<T, R>(items: T[], size: number, load: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = [];
+  for (let i = 0; i < items.length; i += size) out.push(...(await Promise.all(items.slice(i, i + size).map(load))));
+  return out;
+}
 const FLOOR = 1e-6; // MIN_DECAY_FACTOR / SCALE in the contract
 const STATUS: SeriesStatus[] = ["active", "settlement_only", "clawback_paused"];
 const ORACLE_STATUS: OracleStatus[] = ["healthy", "stale", "deviation"];
@@ -167,7 +179,8 @@ export function demoSeries(all: SeriesView[]): SeriesView | undefined {
 export async function listSeries(): Promise<SeriesView[]> {
   const count = await cached("series:count", LIVE_TTL, flint.seriesCount);
   const guard = await getGuard().catch(() => null);
-  const loaded = await Promise.all(Array.from({ length: count }, (_, i) => loadSeries(i + 1)));
+  // Each series is three simulations.
+  const loaded = await inBatches(Array.from({ length: count }, (_, i) => i + 1), RPC_BURST / 3, loadSeries);
   const all = loaded.map((l) => shapeSeries(l, guard));
   const demo = demoSeries(all);
   if (demo) demo.demo = true;
@@ -289,9 +302,7 @@ export function getPortfolio(address: string): Promise<PortfolioView> {
     const [exists, balances, accounts] = await Promise.all([
       server.getAccount(address).then(() => true, () => false),
       Promise.all(tokens.map((t) => flint.balance(t.id, address))),
-      Promise.all(
-        all.map((s) => cached(`account:${address}:${s.id}`, deadIds.has(s.id) ? 60_000 : 3_000, () => flint.account(address, s.id))),
-      ),
+      inBatches(all, RPC_BURST, (s) => cached(`account:${address}:${s.id}`, deadIds.has(s.id) ? 60_000 : 3_000, () => flint.account(address, s.id))),
     ]);
     const positions: Position[] = [];
     accounts.forEach((a, i) => {
@@ -340,7 +351,8 @@ export function getPortfolio(address: string): Promise<PortfolioView> {
 
 /** Drops cached reads after a transaction so the next poll shows its effect. */
 export function invalidate() {
-  for (const key of cache.keys()) if (!key.startsWith("guard")) cache.delete(key);
+  // Dead series are kept: nothing about them changes, and re-reading every one after each transaction floods the RPC.
+  for (const key of cache.keys()) if (!key.startsWith("guard") && !deadIds.has(Number(key.split(":")[1]))) cache.delete(key);
 }
 
 let lastFresh = 0;

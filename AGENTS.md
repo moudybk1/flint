@@ -27,6 +27,8 @@ Node runs the TypeScript in `scripts/` and `apps/web/src/lib/` directly, so thos
 - **Keep the simulation leeway** in `invoke()` (`cpuInstructions`). Execution can cost more CPU than simulation predicted.
 - **Settlement never reads an oracle.** Prices are advisory and must be labelled so in the UI.
 - **Never invent numbers.** Everything shown comes from a chain read; mocks are labelled as mocks.
+- **Server work that outlives a response goes through `after()`.** The live demo is on Vercel, where an instance is frozen once the response is sent. Module state (caches, the relayer queue) is per instance.
+- **`.vercelignore` is an allowlist.** `vercel deploy` uploads the working tree, so a new top-level file the build needs must be added there, and nothing else should be.
 - **The landing page must not import `@stellar/stellar-sdk`.** It uses `lib/live.tsx` and the API. Wallet and transaction code lives in `lib/client.tsx` and `lib/stellar.ts`.
 
 ## Interface conventions

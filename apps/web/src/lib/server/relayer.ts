@@ -85,26 +85,24 @@ let lastAttempt = 0;
  * one has mostly decayed, and stocks a young one that has none. Anyone can open a series
  * (`pnpm verify:testnet` does), so a young series is not proof that there is something to buy.
  */
-export function keepDemoAlive(all: SeriesView[]) {
+export async function keepDemoAlive(all: SeriesView[]): Promise<void> {
   if (rolling || process.env.FLINT_DISABLE_KEEPER === "1" || Date.now() - lastAttempt < 60_000) return;
   const current = demoSeries(all);
   const young = current && current.seriesAgeSec < ROLL_AFTER_SEC ? current : undefined;
   rolling = true;
-  (async () => {
+  try {
     if (young && (await getOrderbook(young.id)).asks.some((a) => a.seller === relayer().publicKey() && a.total >= MIN_OFFER_QUOTE)) return;
     lastAttempt = Date.now();
     // Stock the series in place only while its roll is still a faucet cooldown away. Later than
     // that, the roll would find the relayer's drip spent and open a series it cannot stock.
     const inPlace = young && ROLL_AFTER_SEC - young.seriesAgeSec >= FAUCET_COOLDOWN_SEC;
     await enqueue(() => stockDemoSeries(inPlace ? young.id : undefined));
-  })()
-    .catch((err) => {
-      lastAttempt = Date.now(); // a failed read waits a minute too, so a dead RPC is not retried on every request
-      console.warn("[keeper] failed:", explain(err));
-    })
-    .finally(() => {
-      rolling = false;
-    });
+  } catch (err) {
+    lastAttempt = Date.now(); // a failed read waits a minute too, so a dead RPC is not retried on every request
+    console.warn("[keeper] failed:", explain(err));
+  } finally {
+    rolling = false;
+  }
 }
 
 /** Lists the relayer's asks on series `into`, or on a new five-minute series when there is none to use. */

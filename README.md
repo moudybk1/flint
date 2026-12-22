@@ -6,6 +6,8 @@ Liquidation-free perpetual options for Stellar real-world assets. An option here
 
 Built for Stellar Hacks: Full Orbit. The contracts are deployed on **Stellar Testnet** and this repository contains everything that talks to them: six Soroban contracts, a landing page, a four-screen trading terminal, a REST API with a SQLite index, and the deploy and verification scripts.
 
+**Live demo:** https://flint-vert.vercel.app
+
 > Testnet only. The tokens are test tokens with no value and the contracts have not been audited.
 
 ## Run it
@@ -135,6 +137,25 @@ Everything is optional. See `apps/web/.env.example`.
 | `FLINT_DATA_DIR` | Where the SQLite index and relayer key live. |
 
 No secret is committed to this repository. The demo wallet's key lives in the browser's `localStorage` and is only ever valid on Testnet.
+
+### Hosting
+
+The live demo runs on Vercel from this repository, with no other service behind it.
+
+```bash
+npx vercel deploy --prod
+```
+
+- **Project settings:** root directory `apps/web`, framework Next.js. Vercel runs it on Node.js 26.
+- **`FLINT_DATA_DIR=/tmp`:** the only writable path there.
+- **`FLINT_RELAYER_SECRET`:** a Testnet key of its own, stored as a secret. Every deployment needs its own relayer, because two apps signing with one account collide on sequence numbers.
+- **`.vercelignore` is an allowlist.** `vercel deploy` uploads the working tree, not the git index, so only the web app, the lockfile and `deployments/testnet.json` are sent.
+
+What differs from a local run:
+
+- **The index is temporary and per server instance.** Activity is rebuilt from the RPC's event history, but the solvency history only covers the minutes since that instance started. Durable history needs a hosted database.
+- **A serverless instance is frozen between requests.** The demo series upkeep is registered with Next's `after()`, and a read past its ttl waits for the chain instead of being served stale.
+- **Several instances can try to roll the demo series at once.** One wins; the others log that the network did not confirm and find the asks a minute later.
 
 ## Repository layout
 

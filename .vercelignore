@@ -1,0 +1,14 @@
+# `vercel deploy` uploads the working tree, not the git index. Upload only what the
+# web build needs; contracts, build output, local data and documents stay on this machine.
+/*
+!/apps
+!/deployments
+!/package.json
+!/pnpm-lock.yaml
+!/pnpm-workspace.yaml
+/apps/web/.data
+/apps/web/.next
+/apps/web/.impeccable
+/apps/web/tsconfig.tsbuildinfo
+/deployments/*
+!/deployments/testnet.json
