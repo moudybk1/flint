@@ -13,6 +13,7 @@ pnpm contracts:test       # cargo test --workspace (24 tests, about a minute: th
 cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings
 node apps/web/src/lib/decay-math.ts   # self-check, prints "decay-math ok"
 node apps/web/src/lib/format.ts       # self-check, prints "format ok"
+node scripts/check-rpc-retry.ts       # self-check, prints "rpc retry ok" (offline, ten seconds)
 pnpm verify:testnet       # end to end against the live deployment, with CPU and memory per call (about two minutes, real Testnet transactions)
 ```
 
@@ -25,8 +26,8 @@ Node runs the TypeScript in `scripts/` and `apps/web/src/lib/` directly, so thos
 - **Amounts are integers with 7 decimals** (`UNIT = 10_000_000n`). The decay factor has 12 (`SCALE`). Convert to numbers only for display (`toNumber`), and parse user input with `toUnits`.
 - **Size decaying amounts for execution.** A signature commits to exact nested-call amounts and the claim keeps decaying after signing. Anything like "exercise all" or "buy the whole ask" goes through `sizeForExecution`.
 - **Keep the simulation leeway** in `invoke()` (`cpuInstructions`). Execution can cost more CPU than simulation predicted.
-- **Simulation and execution are a ledger apart.** A call that pays nothing when simulated (a reclaim in the ledger that just settled the position) has no token transfer in its footprint, and fails on-chain once something has accrued. Wait for the chain to show the payout first, as `actions.reclaim` does.
-- **A listing names spare order numbers.** The book numbers orders in sequence, so the entry a listing was simulated with is taken as soon as someone else lists first. Calls that place an ask pass `listed` to `invoke()`, which reserves the next `SPARE_ORDERS`. `node scripts/listing-load.ts` checks it.
+- **Simulation and execution are a ledger apart.** A transaction fails on any ledger entry its simulation did not touch, and others move the series in between. Name what a call may also need through the `mayTouch` argument of `invoke()`: a listing names the next `SPARE_ORDERS` order numbers (the book numbers orders in sequence), a reclaim names both tokens (someone else's exercise adds proceeds). `node scripts/demo-load.ts 16` checks it with a crowd.
+- **Every RPC request is retried in one place**, the wrapped `server.httpClient.post` in `lib/stellar.ts`. Do not add retries around single calls. A `sendTransaction` whose answer was lost is never repeated, because it may have landed.
 - **Settlement never reads an oracle.** Prices are advisory and must be labelled so in the UI.
 - **Never invent numbers.** Everything shown comes from a chain read; mocks are labelled as mocks.
 - **Server work that outlives a response goes through `after()`.** The live demo is on Vercel, where an instance is frozen once the response is sent. Module state (caches, the faucet lanes) is per instance.

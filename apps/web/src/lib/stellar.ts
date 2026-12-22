@@ -19,6 +19,32 @@ import { CONTRACTS, FRIENDBOT_URL, NETWORK_PASSPHRASE, RPC_URL } from "./deploym
 
 export const server = new rpc.Server(RPC_URL);
 
+/** JSON-RPC code of "preflight queue full; retry later". */
+const RPC_BUSY = -32004;
+const RPC_TRIES = 5;
+/**
+ * The public RPC turns requests away when many arrive at once. Every call of `server` goes through this
+ * one function, so all of them wait and ask again here: about six seconds in total, then the refusal stands.
+ */
+const post = server.httpClient.post.bind(server.httpClient);
+server.httpClient.post = async <T>(...request: Parameters<typeof post>) => {
+  for (let tries = 1; ; tries++) {
+    try {
+      const res = await post<T>(...request);
+      if ((res.data as { error?: { code?: number } })?.error?.code !== RPC_BUSY || tries === RPC_TRIES) return res;
+    } catch (err) {
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      const refused = status === 429 || status === 503;
+      // No answer at all. A transaction may have been taken all the same, and sending it again once it
+      // has landed reads as a bad sequence number, so only its refusals are retried.
+      const lost = (!status || status >= 500) && request[1]?.method !== "sendTransaction";
+      if (tries === RPC_TRIES || !(refused || lost)) throw err;
+    }
+    // 0.4, 0.8, 1.6 and 3.2 seconds, spread out so a crowd does not come back all at once.
+    await new Promise((r) => setTimeout(r, 200 * 2 ** tries * (0.75 + Math.random() / 2)));
+  }
+};
+
 /** Any valid address works as the source of a read-only simulation. */
 const READ_SOURCE = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
 /**
@@ -89,7 +115,8 @@ const TOKEN_ERRORS: Record<number, string> = {
 
 /** Turns a simulation or submission failure into a sentence a person can act on. */
 export function explain(raw: unknown): string {
-  const text = raw instanceof Error ? raw.message : String(raw);
+  // The SDK throws the RPC's own error object, which is not an Error.
+  const text = String((raw as { message?: unknown } | null)?.message ?? raw);
   const code = /Error\(Contract, #(\d+)\)/.exec(text);
   if (code) {
     const n = Number(code[1]);
@@ -103,6 +130,7 @@ export function explain(raw: unknown): string {
     return "The signature no longer matches the transaction. Please try again.";
   }
   if (/txBadSeq|tx_bad_seq/i.test(text)) return "Another transaction from this wallet just landed. Please try again.";
+  if (/queue full|retry later|status code (429|503)/i.test(text)) return "Testnet is too busy to answer right now. Please try again in a moment.";
   if (/txInsufficient|underfunded/i.test(text)) return "Not enough XLM to pay the network fee.";
   if (/Account not found|404/.test(text)) return "This wallet has no Testnet account yet. Get test funds first.";
   return text.length > 220 ? `${text.slice(0, 220)}…` : text;
@@ -120,11 +148,7 @@ function invocation(source: Account, contractId: string, method: string, args: x
 /** Calls a view function through simulation. Costs nothing and signs nothing. */
 export async function read<T>(contractId: string, method: string, ...args: xdr.ScVal[]): Promise<T> {
   const tx = invocation(new Account(READ_SOURCE, "0"), contractId, method, args);
-  // One retry: the public RPC occasionally drops a request under load.
-  const sim = await server.simulateTransaction(tx).catch(async () => {
-    await new Promise((r) => setTimeout(r, 400));
-    return server.simulateTransaction(tx);
-  });
+  const sim = await server.simulateTransaction(tx);
   if (rpc.Api.isSimulationError(sim)) throw new Error(`${method}: ${sim.error}`);
   if (!sim.result) throw new Error(`${method}: no result`);
   return scValToNative(sim.result.retval) as T;
@@ -155,38 +179,73 @@ export function keypairSigner(keypair: Keypair): Signer {
   };
 }
 
-/** Lets a simulated listing land on any of the next `SPARE_ORDERS` order numbers as well as on `orderId`. */
-function withSpareOrders(data: SorobanDataBuilder, orderId: bigint): SorobanDataBuilder {
-  const spare = Array.from({ length: SPARE_ORDERS }, (_, n) =>
-    xdr.LedgerKey.contractData(
-      new xdr.LedgerKeyContractData({
-        contract: Address.fromString(CONTRACTS.book).toScAddress(),
-        key: xdr.ScVal.scvVec([arg.symbol("Order"), arg.u64(orderId + BigInt(n + 1))]),
-        durability: xdr.ContractDataDurability.temporary,
-      }),
-    ),
+/**
+ * Entries a call may touch by the time it executes, beyond those its simulation touched. A transaction
+ * fails on any entry it did not name, and others move the series while it is in flight.
+ */
+type MayTouch = { read?: xdr.LedgerKey[]; write: xdr.LedgerKey[]; writeBytes: number; diskReadBytes?: number };
+
+const entry = (contractId: string, key: xdr.ScVal, durability: "temporary" | "persistent" = "persistent") =>
+  xdr.LedgerKey.contractData(
+    new xdr.LedgerKeyContractData({ contract: Address.fromString(contractId).toScAddress(), key, durability: xdr.ContractDataDurability[durability] }),
   );
+
+/** The order numbers after `orderId`, for a listing that is overtaken by others. */
+const spareOrders = (orderId: bigint): MayTouch => ({
+  write: Array.from({ length: SPARE_ORDERS }, (_, n) =>
+    entry(CONTRACTS.book, xdr.ScVal.scvVec([arg.symbol("Order"), arg.u64(orderId + BigInt(n + 1))]), "temporary"),
+  ),
+  writeBytes: SPARE_ORDERS * ORDER_BYTES,
+});
+
+/**
+ * What the market needs to pay `to` in each of `tokens`, whether or not anything is due yet: every entry
+ * an empty payment touches (which ones depends on the token) plus the market's own reserve count.
+ */
+async function payouts(to: string, tokens: string[]): Promise<MayTouch> {
+  const sims = await Promise.all(
+    tokens.map((t) => server.simulateTransaction(invocation(new Account(READ_SOURCE, "0"), t, "transfer", [arg.address(CONTRACTS.market), arg.address(to), arg.i128(0n)]))),
+  );
+  const paid = sims.flatMap((sim) => (rpc.Api.isSimulationSuccess(sim) ? [sim.transactionData] : []));
+  // The simulated payment signs for the market with a one-time nonce. The real one needs none.
+  const lasting = (key: xdr.LedgerKey) => key.type !== "contractData" || key.contractData.key.type !== "scvLedgerKeyNonce";
+  return {
+    read: paid.flatMap((data) => data.getReadOnly()),
+    write: [
+      ...paid.flatMap((data) => data.getReadWrite().filter(lasting)),
+      ...tokens.map((t) => entry(CONTRACTS.market, xdr.ScVal.scvVec([arg.symbol("Reserve"), arg.address(t)]))),
+    ],
+    writeBytes: paid.reduce((sum, data) => sum + data.build().resources.writeBytes, tokens.length * 200),
+    diskReadBytes: paid.reduce((sum, data) => sum + data.build().resources.diskReadBytes, 0),
+  };
+}
+
+function widen(data: SorobanDataBuilder, extra: MayTouch) {
+  const id = (key: xdr.LedgerKey) => key.toXdr("base64");
+  // An entry may be named once, in one list: writable wins.
+  const write = new Map([...data.getReadWrite(), ...extra.write].map((key) => [id(key), key]));
+  const read = new Map([...data.getReadOnly(), ...(extra.read ?? [])].filter((key) => !write.has(id(key))).map((key) => [id(key), key]));
   const { resources, resourceFee } = data.build();
-  return data
-    .appendFootprint([], spare)
-    .setResources(resources.instructions, resources.diskReadBytes, resources.writeBytes + SPARE_ORDERS * ORDER_BYTES)
-    // Pays for naming the extra entries (about 0.01 XLM); what is not used is refunded.
+  data
+    .setFootprint([...read.values()], [...write.values()])
+    .setResources(resources.instructions + INSTRUCTION_LEEWAY, resources.diskReadBytes + (extra.diskReadBytes ?? 0), resources.writeBytes + extra.writeBytes)
+    // Pays for naming them (about 0.01 XLM); what is not used is refunded.
     .setResourceFee(BigInt(resourceFee) + 200_000n);
 }
 
-/** Simulates, budgets, signs, submits and waits for one contract call. `listed` reads the new order's number from the result of a call that lists. */
+/** Simulates, budgets, signs, submits and waits for one contract call. `mayTouch` gets the simulated result. */
 export async function invoke<T = unknown>(
   signer: Signer,
   contractId: string,
   method: string,
   args: xdr.ScVal[],
-  listed?: (value: T) => bigint,
+  mayTouch?: (simulated: T) => MayTouch,
 ): Promise<Receipt<T>> {
   const account = await server.getAccount(signer.address);
   const raw = invocation(account, contractId, method, args);
   const sim = await server.simulateTransaction(raw, { cpuInstructions: INSTRUCTION_LEEWAY });
   if (rpc.Api.isSimulationError(sim)) throw new Error(explain(sim.error));
-  if (listed && sim.result) withSpareOrders(sim.transactionData, listed(scValToNative(sim.result.retval) as T));
+  if (mayTouch && sim.result) widen(sim.transactionData, mayTouch(scValToNative(sim.result.retval) as T));
   const prepared = rpc.assembleTransaction(raw, sim).build();
 
   const signed = TransactionBuilder.fromXDR(await signer.sign(prepared.toXDR()), NETWORK_PASSPHRASE) as Transaction;
@@ -202,12 +261,13 @@ export async function invoke<T = unknown>(
     const detail = JSON.stringify(sent.errorResult?.toXdrObject() ?? "", bigintSafe);
     throw new Error(explain(/txBadSeq|txInsufficient/i.test(detail) ? detail : "The network rejected the transaction. Please try again."));
   }
-  const done = await server.pollTransaction(sent.hash, { attempts: 40, sleepStrategy: () => 1_000 });
-  if (done.status !== rpc.Api.GetTransactionStatus.SUCCESS) {
+  // It has been sent by now, so a node that stops answering means "not confirmed", never "try again".
+  const done = await server.pollTransaction(sent.hash, { attempts: 40, sleepStrategy: () => 1_000 }).catch(() => undefined);
+  if (done?.status !== rpc.Api.GetTransactionStatus.SUCCESS) {
     // Simulation catches contract errors before anything is sent, so reaching
     // this means chain state moved between preparing and executing.
     throw new Error(
-      done.status === rpc.Api.GetTransactionStatus.FAILED
+      done?.status === rpc.Api.GetTransactionStatus.FAILED
         ? "The transaction failed on-chain because the series moved on while it was in flight. Nothing was taken beyond the network fee. Please try again."
         : "The network did not confirm the transaction in time. Check your wallet's history before retrying.",
     );
@@ -354,7 +414,7 @@ export const actions = {
       arg.i128(collateral),
       arg.i128(price),
       arg.u64(ttlSec),
-    ], ([orderId]) => orderId),
+    ], ([orderId]) => spareOrders(orderId)),
   placeAsk: (s: Signer, seriesId: number, activeQty: bigint, price: bigint, ttlSec: number) =>
     invoke<bigint>(s, book, "place_ask", [
       arg.address(s.address),
@@ -362,7 +422,7 @@ export const actions = {
       arg.i128(activeQty),
       arg.i128(price),
       arg.u64(ttlSec),
-    ], (orderId) => orderId),
+    ], spareOrders),
   fillAsk: (s: Signer, orderId: bigint, activeQty: bigint, maxQuote: bigint) =>
     invoke<[bigint, bigint]>(s, book, "fill_ask", [
       arg.address(s.address),
@@ -375,18 +435,13 @@ export const actions = {
   exercise: (s: Signer, seriesId: number, activeQty: bigint) =>
     invoke<bigint>(s, market, "exercise", [arg.address(s.address), arg.u64(seriesId), arg.i128(activeQty)]),
   /**
-   * A reclaim simulated in the ledger that last settled the position pays nothing, so its footprint
-   * holds no token transfer; a ledger later something has decayed and the call fails on-chain.
-   * So wait until the chain itself shows a payout before simulating.
+   * What is due changes between simulation and execution: more decays every ledger, and someone else's
+   * exercise adds proceeds in the other token. So a reclaim is ready to be paid in both.
    */
   reclaim: async (s: Signer, seriesId: number) => {
-    for (let tries = 0; tries < 8; tries++) {
-      const due = (await flint.account(s.address, seriesId)).claimable;
-      if (due.collateral + due.yield_amount + due.proceeds > 0n) break;
-      await new Promise((r) => setTimeout(r, 1_000));
-    }
-    // Still nothing after eight seconds: nothing is accruing, so simulation and execution agree.
-    return invoke<AccountView["claimable"]>(s, market, "reclaim_decayed", [arg.address(s.address), arg.u64(seriesId)]);
+    const { base_asset, quote_asset } = (await flint.series(seriesId)).config;
+    const both = await payouts(s.address, [base_asset, quote_asset]);
+    return invoke<AccountView["claimable"]>(s, market, "reclaim_decayed", [arg.address(s.address), arg.u64(seriesId)], () => both);
   },
   accrue: (s: Signer, seriesId: number) => invoke<bigint>(s, market, "accrue_decay", [arg.u64(seriesId)]),
   syncClawback: (s: Signer, seriesId: number) =>

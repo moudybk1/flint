@@ -50,7 +50,8 @@ To connect Varial (formerly Freighter), xBull, Albedo, LOBSTR, Rabet or Hana ins
 | `pnpm build` then `pnpm start` | Production build and server. |
 | `pnpm verify:testnet` | Two fresh accounts run write, list, buy, decay, reclaim and exercise against the live deployment, asserting balances at each step, printing every transaction link and holding each call to the CPU budget. Takes about two minutes. |
 | `node scripts/faucet-load.ts 25` | Sends 25 new visitors to a running app's faucet at the same moment and checks on-chain that each was paid in both tokens. Takes the app's URL as a second argument. |
-| `node scripts/listing-load.ts` | Sixteen fresh accounts write and list on one series at the same moment; every listing has to land. |
+| `node scripts/demo-load.ts 16` | Sixteen fresh accounts run the guided demo's steps on one series at the same moments; every transaction has to land. |
+| `node scripts/check-rpc-retry.ts` | Offline self-check: requests the RPC turns away are asked again, and a transaction that may have landed is not sent twice. |
 | `pnpm indexer` | Keeps the SQLite index (snapshots, oracle ticks, events) current without a browser open. `pnpm indexer --once` runs a single pass. |
 | `pnpm contracts:test` | 24 contract tests, including the clawback path, 10,000 decay samples against floating point, and a solvency fuzz of 10,400 random operations over 26 seeds with every invariant checked after each. Takes about a minute. |
 | `pnpm contracts:build` | Builds the six WASM contracts (needs the Stellar CLI and the `wasm32v1-none` Rust target). |
