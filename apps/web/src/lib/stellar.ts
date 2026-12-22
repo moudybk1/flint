@@ -247,13 +247,14 @@ export async function invoke<T = unknown>(
   contractId: string,
   method: string,
   args: xdr.ScVal[],
-  mayTouch?: (simulated: T) => MayTouch,
+  mayTouch?: (simulated: T) => MayTouch | void,
 ): Promise<Receipt<T>> {
   const account = await server.getAccount(signer.address);
   const raw = invocation(account, contractId, method, args);
   const sim = await server.simulateTransaction(raw, { cpuInstructions: INSTRUCTION_LEEWAY });
   if (rpc.Api.isSimulationError(sim)) throw new NothingTaken(explain(sim.error));
-  if (mayTouch && sim.result) widen(sim.transactionData, mayTouch(scValToNative(sim.result.retval) as T));
+  const extra = mayTouch && sim.result && mayTouch(scValToNative(sim.result.retval) as T);
+  if (extra) widen(sim.transactionData, extra);
   const prepared = rpc.assembleTransaction(raw, sim).build();
 
   const signed = TransactionBuilder.fromXDR(await signer.sign(prepared.toXDR()), NETWORK_PASSPHRASE) as Transaction;
@@ -393,7 +394,30 @@ export const flint = {
   seriesCount: async () => Number((await read<{ next_series_id: bigint }>(market, "get_config")).next_series_id) - 1,
   series: (id: number) => read<SeriesState>(market, "get_series", arg.u64(id)),
   audit: (id: number) => read<SolvencyReport>(market, "get_solvency_audit", arg.u64(id)),
-  asks: (id: number) => read<AskView[]>(book, "get_orders", arg.u64(id)),
+  /**
+   * The open asks of a series, cheapest first. The book remembers what was listed, but an ask can only deliver what
+   * its seller still holds, and exercising spends listed options too. So each is cut to what is left to back it.
+   */
+  asks: async (id: number): Promise<AskView[]> => {
+    const asks = await read<AskView[]>(book, "get_orders", arg.u64(id));
+    if (!asks.length) return asks;
+    const sellers = [...new Set(asks.map((a) => a.order.seller))];
+    const keys = sellers.map((s) => entry(market, xdr.ScVal.scvVec([arg.symbol("LongPos"), arg.u64(id), arg.address(s)])));
+    const found = new Map((await server.getLedgerEntries(...keys)).entries.map((e) => [e.key.toXdr("base64"), e.val]));
+    const held = new Map(sellers.map((s, i) => {
+      const data = found.get(keys[i].toXdr("base64"));
+      return [s, data?.type === "contractData" ? (scValToNative(data.contractData.val) as bigint) : 0n];
+    }));
+    return asks
+      .sort((a, b) => Number(a.order.price_per_active_unit - b.order.price_per_active_unit) || Number(a.order.order_id - b.order.order_id))
+      .map((a) => {
+        const { seller, remaining_scaled: listed } = a.order;
+        const left = held.get(seller)!;
+        const backed = left < listed ? left : listed;
+        held.set(seller, left - backed);
+        return backed === listed ? a : { ...a, active_qty_now: (a.active_qty_now * backed) / listed, total_quote_now: (a.total_quote_now * backed) / listed };
+      });
+  },
   account: (address: string, id: number) =>
     read<AccountView>(market, "get_account_view", arg.address(address), arg.u64(id)),
   guardAssets: () => read<string[]>(oracleGuard, "list_assets"),
@@ -441,7 +465,10 @@ export const actions = {
       arg.u64(orderId),
       arg.i128(activeQty),
       arg.i128(maxQuote),
-    ]),
+    ], ([filled]) => {
+      // The book fills what it can. What is left keeps decaying, so its cost would not match the signature by the time it lands.
+      if (filled < activeQty) throw new NothingTaken("Less is left on this offer than you asked for: someone else was first. Nothing was taken. Please try again.");
+    }),
   /** Buys from the first of these offers that still has it: another buyer can empty one while this purchase is in flight. */
   fillFirst: async (s: Signer, offers: { orderId: bigint; qty: bigint; maxQuote: bigint }[]) => {
     for (const [i, o] of offers.entries()) {

@@ -111,9 +111,10 @@ function statusOf(state: SeriesState): SeriesStatus {
   return status === "active" && toNumber(state.decay_factor, 12) < FLOOR ? "settlement_only" : status;
 }
 
-function askRows(asks: AskView[], now: number): AskRow[] {
+/** `empty` keeps asks that have nothing left to sell: their seller can still take them back. */
+function askRows(asks: AskView[], now: number, empty = false): AskRow[] {
   return asks
-    .filter((a) => a.active_qty_now > 0n && Number(a.order.expiry_ts) > now)
+    .filter((a) => (empty || a.active_qty_now > 0n) && Number(a.order.expiry_ts) > now)
     .map((a) => ({
       orderId: a.order.order_id.toString(),
       seller: a.order.seller,
@@ -331,7 +332,7 @@ export function getPortfolio(address: string): Promise<PortfolioView> {
       await Promise.all(
         all.filter((s) => !s.retired).map(async (s) => {
           const { loaded } = await oneSeries(s.id);
-          return askRows(loaded.asks, s.asOf)
+          return askRows(loaded.asks, s.asOf, true)
             .filter((a) => a.seller === address)
             .map((a) => ({ ...a, seriesId: s.id, ticker: s.ticker, halfLifeSec: s.halfLifeSec }));
         }),
