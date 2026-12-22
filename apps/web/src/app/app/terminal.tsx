@@ -294,7 +294,9 @@ function DemoGuide() {
 
   const p = portfolio.data;
   const funded = !!p && p.balances.some((b) => (b.token.symbol === "tJQQQ" || b.token.symbol === "tUSDC") && b.amount > 0);
-  const done = [funded || !!flags.wrote, !!flags.wrote, !!flags.reclaimed, !!flags.exercised];
+  // The faucet has paid but the portfolio read has not caught up: move on, so step one cannot be clicked twice.
+  const [paid, setPaid] = useState(false);
+  const done = [funded || paid || !!flags.wrote, !!flags.wrote, !!flags.reclaimed, !!flags.exercised];
   // Until the wallet and its saved progress are known, no step is offered: avoids a flash of step one.
   const known = ready && flagsLoaded && (!wallet || !!p || !!portfolio.error);
   const current = known ? done.indexOf(false) : -2;
@@ -347,7 +349,7 @@ function DemoGuide() {
     {
       title: "Get test funds",
       body: "Creates a demo wallet if you have none, then sends 10 tJQQQ, 10,000 tUSDC and XLM for fees.",
-      action: <Button variant="spark" busy={pending === "Get test funds"} disabled={!!pending} onClick={getFunds}>{wallet ? "Get test funds" : "Create wallet and fund it"}</Button>,
+      action: <Button variant="spark" busy={pending === "Get test funds"} disabled={!!pending} onClick={async () => setPaid(!!(await getFunds()))}>{wallet ? "Get test funds" : "Create wallet and fund it"}</Button>,
     },
     {
       title: "Write a call",

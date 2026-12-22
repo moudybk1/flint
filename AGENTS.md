@@ -9,11 +9,11 @@ pnpm install              # once (corepack enable first)
 pnpm demo                 # web app, development mode
 pnpm typecheck            # must stay clean
 pnpm build                # production build
-pnpm contracts:test       # cargo test --workspace (24 tests)
+pnpm contracts:test       # cargo test --workspace (24 tests, about a minute: the solvency fuzz runs 10,400 steps)
 cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings
 node apps/web/src/lib/decay-math.ts   # self-check, prints "decay-math ok"
 node apps/web/src/lib/format.ts       # self-check, prints "format ok"
-pnpm verify:testnet       # end to end against the live deployment (about two minutes, real Testnet transactions)
+pnpm verify:testnet       # end to end against the live deployment, with CPU and memory per call (about two minutes, real Testnet transactions)
 ```
 
 Node runs the TypeScript in `scripts/` and `apps/web/src/lib/` directly, so those files use relative imports with the `.ts` extension. Files that only Next.js loads use the `@/` alias.
@@ -25,6 +25,7 @@ Node runs the TypeScript in `scripts/` and `apps/web/src/lib/` directly, so thos
 - **Amounts are integers with 7 decimals** (`UNIT = 10_000_000n`). The decay factor has 12 (`SCALE`). Convert to numbers only for display (`toNumber`), and parse user input with `toUnits`.
 - **Size decaying amounts for execution.** A signature commits to exact nested-call amounts and the claim keeps decaying after signing. Anything like "exercise all" or "buy the whole ask" goes through `sizeForExecution`.
 - **Keep the simulation leeway** in `invoke()` (`cpuInstructions`). Execution can cost more CPU than simulation predicted.
+- **Simulation and execution are a ledger apart.** A call that pays nothing when simulated (a reclaim in the ledger that just settled the position) has no token transfer in its footprint, and fails on-chain once something has accrued. Wait for the chain to show the payout first, as `actions.reclaim` does.
 - **Settlement never reads an oracle.** Prices are advisory and must be labelled so in the UI.
 - **Never invent numbers.** Everything shown comes from a chain read; mocks are labelled as mocks.
 - **Server work that outlives a response goes through `after()`.** The live demo is on Vercel, where an instance is frozen once the response is sent. Module state (caches, the relayer queue) is per instance.

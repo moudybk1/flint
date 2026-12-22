@@ -648,14 +648,21 @@ fn solvency_fuzz(is_call: bool, seed: u64) {
     assert!(c.vault(proceeds) <= dust, "{}", c.vault(proceeds));
 }
 
+/// Thirteen seeds of 400 steps for each side: 10,400 random operations in all,
+/// each one followed by every invariant. More seeds rather than longer runs,
+/// because a series is fully decayed after a few hundred steps.
+fn fuzz_seeds(named: [u64; 2]) -> impl Iterator<Item = u64> {
+    named
+        .into_iter()
+        .chain((1..=11u64).map(|i| i.wrapping_mul(0x9E37_79B9_7F4A_7C15)))
+}
+
 #[test]
 fn solvency_holds_under_random_call_flows() {
-    solvency_fuzz(true, 0xF11E7);
-    solvency_fuzz(true, 42);
+    fuzz_seeds([0xF11E7, 42]).for_each(|seed| solvency_fuzz(true, seed));
 }
 
 #[test]
 fn solvency_holds_under_random_put_flows() {
-    solvency_fuzz(false, 0xC0FFEE);
-    solvency_fuzz(false, 7);
+    fuzz_seeds([0xC0FFEE, 7]).for_each(|seed| solvency_fuzz(false, seed));
 }

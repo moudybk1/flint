@@ -332,8 +332,20 @@ export const actions = {
     invoke<null>(s, book, "cancel_ask", [arg.address(s.address), arg.u64(orderId)]),
   exercise: (s: Signer, seriesId: number, activeQty: bigint) =>
     invoke<bigint>(s, market, "exercise", [arg.address(s.address), arg.u64(seriesId), arg.i128(activeQty)]),
-  reclaim: (s: Signer, seriesId: number) =>
-    invoke<AccountView["claimable"]>(s, market, "reclaim_decayed", [arg.address(s.address), arg.u64(seriesId)]),
+  /**
+   * A reclaim simulated in the ledger that last settled the position pays nothing, so its footprint
+   * holds no token transfer; a ledger later something has decayed and the call fails on-chain.
+   * So wait until the chain itself shows a payout before simulating.
+   */
+  reclaim: async (s: Signer, seriesId: number) => {
+    for (let tries = 0; tries < 8; tries++) {
+      const due = (await flint.account(s.address, seriesId)).claimable;
+      if (due.collateral + due.yield_amount + due.proceeds > 0n) break;
+      await new Promise((r) => setTimeout(r, 1_000));
+    }
+    // Still nothing after eight seconds: nothing is accruing, so simulation and execution agree.
+    return invoke<AccountView["claimable"]>(s, market, "reclaim_decayed", [arg.address(s.address), arg.u64(seriesId)]);
+  },
   accrue: (s: Signer, seriesId: number) => invoke<bigint>(s, market, "accrue_decay", [arg.u64(seriesId)]),
   syncClawback: (s: Signer, seriesId: number) =>
     invoke<bigint>(s, market, "sync_clawback_haircut", [arg.u64(seriesId)]),

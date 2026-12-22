@@ -1,13 +1,14 @@
 // End-to-end check against the live Testnet deployment. Two fresh
 // Friendbot accounts run the whole lifecycle (write, list, buy, decay,
-// reclaim, exercise) and every step is asserted against chain state.
+// reclaim, exercise) and every step is asserted against chain state. It ends
+// with what each transaction consumed, held to the 35M CPU instruction budget.
 //
 //   pnpm verify:testnet
 import assert from "node:assert/strict";
 import { Keypair } from "@stellar/stellar-sdk";
 
 import { sizeForExecution } from "../apps/web/src/lib/decay-math.ts";
-import { CONTRACTS, txUrl } from "../apps/web/src/lib/deployment.ts";
+import { CONTRACTS, RPC_URL, txUrl } from "../apps/web/src/lib/deployment.ts";
 import { toNumber, UNIT } from "../apps/web/src/lib/format.ts";
 import { actions, ensureFunded, flint, keypairSigner } from "../apps/web/src/lib/stellar.ts";
 
@@ -15,11 +16,33 @@ const { tJQQQ, tUSDC } = CONTRACTS;
 const STRIKE = 500n * UNIT;
 const PRICE = 20n * UNIT; // tUSDC per live option
 const WAIT_SEC = 30;
+const CPU_BUDGET = 35_000_000; // instructions per call
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const show = (v: bigint) => toNumber(v).toFixed(7);
 let n = 0;
-const step = (what: string, hash?: string) => console.log(`${String(++n).padStart(2)}. ${what}${hash ? `\n    ${txUrl(hash)}` : ""}`);
+const sent: string[] = [];
+const step = (what: string, hash?: string) => {
+  if (hash) sent.push(hash);
+  console.log(`${String(++n).padStart(2)}. ${what}${hash ? `\n    ${txUrl(hash)}` : ""}`);
+};
+
+/** What one confirmed transaction consumed, from the `core_metrics` diagnostic events the RPC keeps for it. */
+async function used(hash: string) {
+  const res = await fetch(RPC_URL, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getTransaction", params: { hash, xdrFormat: "json" } }),
+  }).then((r) => r.json());
+  const metric: Record<string, number> = {};
+  for (const e of res.result?.diagnosticEventsJson ?? []) {
+    const [kind, name] = e.event?.body?.v0?.topics ?? [];
+    if (kind?.symbol === "core_metrics") metric[name.symbol] = Number(e.event.body.v0.data.u64);
+  }
+  const call = res.result?.envelopeJson?.tx?.tx?.operations?.[0]?.body?.invoke_host_function?.host_function?.invoke_contract;
+  assert.ok(metric.cpu_insn > 0 && metric.mem_byte > 0, `the RPC returned no resource metrics for ${hash}`);
+  return { fn: String(call?.function_name), cpu: metric.cpu_insn, mem: metric.mem_byte };
+}
 
 const writer = keypairSigner(Keypair.random());
 const buyer = keypairSigner(Keypair.random());
@@ -101,5 +124,12 @@ assert.ok(audit.is_solvent, "the series must still cover every claim");
 assert.ok(audit.reserve_actual >= audit.reserve_tracked, "the token balance must cover the tracked reserve");
 w = await flint.account(writer.address, seriesId);
 step(`Series #${seriesId} is solvent at ${(Number(audit.solvency_ratio_ppm) / 1e4).toFixed(2)}% coverage; the vault holds ${show(audit.vault_balance)} tJQQQ`);
+
+console.log(`\nResources used per call (budget: ${CPU_BUDGET.toLocaleString("en-US")} CPU instructions)`);
+for (const hash of sent) {
+  const { fn, cpu, mem } = await used(hash);
+  console.log(`    ${fn.padEnd(16)} ${cpu.toLocaleString("en-US").padStart(10)} CPU  ${(mem / 1024).toFixed(0).padStart(6)} KB  ${hash.slice(0, 8)}`);
+  assert.ok(cpu < CPU_BUDGET, `${fn} used ${cpu} CPU instructions, over the budget`);
+}
 
 console.log("\nverify:testnet passed");

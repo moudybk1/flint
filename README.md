@@ -8,6 +8,12 @@ Built for Stellar Hacks: Full Orbit. The contracts are deployed on **Stellar Tes
 
 **Live demo:** https://flint-vert.vercel.app
 
+![The landing page: the Flint emblem in chrome, its coral strip bound to the live claim of a series on Testnet](docs/landing.jpg)
+
+| Market | Trade | Solvency audit |
+| --- | --- | --- |
+| ![Market screen: the series table beside a live decay curve](docs/terminal-market.jpg) | ![Trade screen: the buy ticket beside the order book](docs/terminal-trade.jpg) | ![Audit screen: coverage per series and the vault behind one of them](docs/terminal-audit.jpg) |
+
 > Testnet only. The tokens are test tokens with no value and the contracts have not been audited.
 
 ## Run it
@@ -42,9 +48,9 @@ To connect Varial (formerly Freighter), xBull, Albedo, LOBSTR, Rabet or Hana ins
 | --- | --- |
 | `pnpm demo` | Starts the web app in development mode. |
 | `pnpm build` then `pnpm start` | Production build and server. |
-| `pnpm verify:testnet` | Two fresh accounts run write, list, buy, decay, reclaim and exercise against the live deployment, asserting balances at each step and printing every transaction link. Takes about two minutes. |
+| `pnpm verify:testnet` | Two fresh accounts run write, list, buy, decay, reclaim and exercise against the live deployment, asserting balances at each step, printing every transaction link and holding each call to the CPU budget. Takes about two minutes. |
 | `pnpm indexer` | Keeps the SQLite index (snapshots, oracle ticks, events) current without a browser open. `pnpm indexer --once` runs a single pass. |
-| `pnpm contracts:test` | 24 contract tests, including solvency fuzzing and the clawback path. |
+| `pnpm contracts:test` | 24 contract tests, including the clawback path, 10,000 decay samples against floating point, and a solvency fuzz of 10,400 random operations over 26 seeds with every invariant checked after each. Takes about a minute. |
 | `pnpm contracts:build` | Builds the six WASM contracts (needs the Stellar CLI and the `wasm32v1-none` Rust target). |
 | `pnpm deploy:testnet` | Deploys a fresh copy of everything and rewrites `deployments/testnet.json`. Resumable; see the header of `scripts/deploy-testnet.sh`. |
 | `pnpm typecheck` | TypeScript check for the web app and scripts. |
@@ -86,21 +92,23 @@ Fees: 5 bps on exercise, taken out of the strike payment (the buyer pays exactly
 
 ### Verified on Testnet
 
-`pnpm verify:testnet` funds two fresh accounts and runs the whole lifecycle against the deployed contracts. This is the run of 22 December 2026; every run produces a new set.
+`pnpm verify:testnet` funds two fresh accounts and runs the whole lifecycle against the deployed contracts, then reads back what each transaction consumed and fails if any call used 35,000,000 CPU instructions or more. This is the run of 22 December 2026; every run produces a new set.
 
-| # | Step | Transaction |
-| --- | --- | --- |
-| 1 | Friendbot funded both accounts; faucet sent 10.0000000 tJQQQ to the writer | [`306a5fd56445d481d1fbba4a8eca5f9729e67f4b024ded07c5c8a895c680c437`](https://stellar.expert/explorer/testnet/tx/306a5fd56445d481d1fbba4a8eca5f9729e67f4b024ded07c5c8a895c680c437) |
-| 2 | Faucet sent 10000.0000000 tUSDC to the buyer | [`7600b43028c7e41c0e06dd9b0ce041d1582b13e6df40207f18f4edc6f6001f83`](https://stellar.expert/explorer/testnet/tx/7600b43028c7e41c0e06dd9b0ce041d1582b13e6df40207f18f4edc6f6001f83) |
-| 3 | Created five-minute series #32 | [`c1517795b159c4340cfe7c5919d256f57150d3382f366ca1f3f06df0e56e3cfb`](https://stellar.expert/explorer/testnet/tx/c1517795b159c4340cfe7c5919d256f57150d3382f366ca1f3f06df0e56e3cfb) |
-| 4 | Writer locked 1.9999999 tJQQQ and listed 1.9999999 options at 20 tUSDC | [`248d24f623b2620848c5facbc3badf056e16d03dccbf189769fc3f4798acd5a9`](https://stellar.expert/explorer/testnet/tx/248d24f623b2620848c5facbc3badf056e16d03dccbf189769fc3f4798acd5a9) |
-| 5 | Buyer bought 0.5000000 options; writer received 10.0000000 tUSDC of premium | [`a0d3f1bc13053ab884a07dd7fb63258853bfffa5af7a9895354636ea78759e72`](https://stellar.expert/explorer/testnet/tx/a0d3f1bc13053ab884a07dd7fb63258853bfffa5af7a9895354636ea78759e72) |
-| 6 | Anyone can checkpoint the decay factor: now 0.901250 | [`89f9682a9d6a301cc4f507df3de6be26f5b94c7cbebd56b300e2fcaccd458928`](https://stellar.expert/explorer/testnet/tx/89f9682a9d6a301cc4f507df3de6be26f5b94c7cbebd56b300e2fcaccd458928) |
-| 7 | Writer reclaimed 0.1974990 tJQQQ of decayed collateral without closing the position | [`299b6ff7a3ee8cc3c9d66bcb3e2527fa561a7c7686255291e243440698c1db3b`](https://stellar.expert/explorer/testnet/tx/299b6ff7a3ee8cc3c9d66bcb3e2527fa561a7c7686255291e243440698c1db3b) |
-| 8 | Buyer exercised 0.4253335 options: paid 212.6667500 tUSDC, received 0.4253335 tJQQQ | [`41a4733e77c5a69bcb354aaa1729d20d48907b8cc9e789c1026d83a12a241ad3`](https://stellar.expert/explorer/testnet/tx/41a4733e77c5a69bcb354aaa1729d20d48907b8cc9e789c1026d83a12a241ad3) |
-| 9 | Writer collected 212.5604166 tUSDC of exercise proceeds | [`6b976c20fde105cac9c2ea2883ae751c6360f2366104c014035f25ca765594e8`](https://stellar.expert/explorer/testnet/tx/6b976c20fde105cac9c2ea2883ae751c6360f2366104c014035f25ca765594e8) |
-| 10 | Writer cancelled the rest of the ask | [`b537359a8130d646a1c5f4b3ece11cbb7b42c67afb276913bba5b62706639df4`](https://stellar.expert/explorer/testnet/tx/b537359a8130d646a1c5f4b3ece11cbb7b42c67afb276913bba5b62706639df4) |
-| 11 | Series #32 is solvent at 100.00% coverage; the vault holds 1.3408837 tJQQQ | read only |
+| # | Step | Call | CPU instructions | Memory | Transaction |
+| --- | --- | --- | ---: | ---: | --- |
+| 1 | Friendbot funded both accounts; faucet sent 10.0000000 tJQQQ to the writer | `faucet` | 642,469 | 1,215 KB | [`75a25a1d2a68…`](https://stellar.expert/explorer/testnet/tx/75a25a1d2a6803766dab7a4f3d610c2e75c3e3da0567432cab730861be82ed61) |
+| 2 | Faucet sent 10000.0000000 tUSDC to the buyer | `faucet` | 642,188 | 1,215 KB | [`d6c7241946c3…`](https://stellar.expert/explorer/testnet/tx/d6c7241946c3a2799763668a179f1a0466c102c5d5822515e47a1a20666e6136) |
+| 3 | Using five-minute series #55 | read only | | | |
+| 4 | Writer locked 1.9999999 tJQQQ and listed 1.9999999 options at 20 tUSDC | `mint_and_ask` | 6,798,243 | 4,148 KB | [`ac5248c7b249…`](https://stellar.expert/explorer/testnet/tx/ac5248c7b249dc940324337d96e24ca04b7bd0807f37f075ce2d437d5b020d97) |
+| 5 | Buyer bought 0.5000000 options; writer received 10.0000000 tUSDC of premium | `fill_ask` | 5,355,714 | 3,158 KB | [`bc3bebae5edf…`](https://stellar.expert/explorer/testnet/tx/bc3bebae5edfb24eeabf62ceeecd4ec0e272cd463598ea2f0ee201a7d7d6a93d) |
+| 6 | Anyone can checkpoint the decay factor: now 0.304251 | `accrue_decay` | 1,206,927 | 1,323 KB | [`7c1315c9d8e6…`](https://stellar.expert/explorer/testnet/tx/7c1315c9d8e6e29cb30ff2d06c6aade60e99e3fba8f357099b8306f05986b8f9) |
+| 7 | Writer reclaimed 0.1974990 tJQQQ of decayed collateral without closing the position | `reclaim_decayed` | 2,875,376 | 2,641 KB | [`37ca98a6620a…`](https://stellar.expert/explorer/testnet/tx/37ca98a6620a5a94cc5d172a1ee31e271987effa27d3762646eb7da34d7f9738) |
+| 8 | Buyer exercised 0.4253335 options: paid 212.6667500 tUSDC, received 0.4253335 tJQQQ | `exercise` | 4,566,110 | 2,996 KB | [`a8ff47b5e845…`](https://stellar.expert/explorer/testnet/tx/a8ff47b5e84522db873a699f76d09f8686bcb61c964d35c6b05115edea0c9fff) |
+| 9 | Writer collected 55.2597558 tUSDC of exercise proceeds | `reclaim_decayed` | 4,093,391 | 2,880 KB | [`28e7ec56caaf…`](https://stellar.expert/explorer/testnet/tx/28e7ec56caaffdd384577d559f0232e9dc538fb935bb4b665b65a5e727c3d1c5) |
+| 10 | Writer cancelled the rest of the ask | `cancel_ask` | 1,457,675 | 2,529 KB | [`c1e59d949bd7…`](https://stellar.expert/explorer/testnet/tx/c1e59d949bd7bfc97da4c7967327c59d81dc8cdadbe3d10dae24ba7b7f84a7d6) |
+| 11 | Series #55 is solvent at 100.00% coverage; the vault holds 17.3372684 tJQQQ | read only | | | |
+
+The largest call is `mint_and_ask` at 6.8 million instructions: a fifth of the brief's 35 million budget and under 2% of Testnet's 400 million per transaction. `create_series`, which this run did not need, used 1,499,687 in [an earlier one](https://stellar.expert/explorer/testnet/tx/c1517795b159c4340cfe7c5919d256f57150d3382f366ca1f3f06df0e56e3cfb). Memory is 1.2 to 4.1 MB per call, which is over the 400 KB the brief asks for and a tenth of Testnet's 40 MiB limit; a plain token `faucet` call already uses 1.2 MB, so that figure is out of reach for these contracts.
 
 The clawback drill on series #4 is two more: the issuer's clawback [`2ef33aec104e04e1e3d8a5472d641143d56bae51d747557f734c2305f583a858`](https://stellar.expert/explorer/testnet/tx/2ef33aec104e04e1e3d8a5472d641143d56bae51d747557f734c2305f583a858) and the write-down anyone may trigger [`71ebad56ae697879620fb41413faa76300a9353214c9a52d1f90693bc422bfea`](https://stellar.expert/explorer/testnet/tx/71ebad56ae697879620fb41413faa76300a9353214c9a52d1f90693bc422bfea).
 
@@ -182,7 +190,9 @@ These are places where the build differs from a literal reading of the brief, or
 - **The index is SQLite, in process.** API routes refresh it lazily while pages are open; `pnpm indexer` does the same on a loop. There is no separate database to run.
 - **A relayer account exists.** It only holds Friendbot XLM and test tokens, pays for faucet drips, and rolls the five-minute demo series.
 - **The clawback drill is real.** Series #4 (tSAFO) had 30% of its vault clawed back on Testnet and was written down to 0.70 per claim. Both transactions are linked from the Audit screen and recorded under `evidence` in `deployments/testnet.json`.
-- **Two Soroban details the client handles for you.** A signature commits to the exact amounts of nested calls, so "max" amounts are sized for the ledger the transaction lands in (`sizeForExecution`), since the claim keeps decaying after you sign. And execution can need more CPU than simulation predicted, so transactions are assembled with instruction leeway.
+- **Three Soroban details the client handles for you.** A signature commits to the exact amounts of nested calls, so "max" amounts are sized for the ledger the transaction lands in (`sizeForExecution`), since the claim keeps decaying after you sign. Execution can need more CPU than simulation predicted, so transactions are assembled with instruction leeway. And a reclaim simulated in the same ledger that last settled the position pays nothing, so it would carry no token transfer in its footprint and fail a ledger later; `actions.reclaim` waits until the chain shows a payout.
+- **Load time, measured on the live site on 22 December 2026.** On a repeat visit the terminal's page load event fires at 0.2 s and the series data arrives at 1.0 s, inside the brief's 1.5 s. A first visit downloads 23 files (0.3 to 1.2 s here) before it can ask for data (0.3 to 0.5 s), so it can run past 1.5 s on a slow connection.
+- **The guided demo, from nothing.** A browser with no wallet went from the first click to a physical exercise in 45 seconds of transaction time, clicking each step as soon as it was offered.
 
 ## Brand
 
