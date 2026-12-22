@@ -353,7 +353,7 @@ function DemoGuide() {
           : "Buys half an option from the book, then exercises it physically.",
       action: flags.bought
         ? <Button variant="spark" size="sm" busy={pending === "Exercise"} disabled={!!pending || !bought} onClick={exercise}>Exercise</Button>
-        : <Button variant="spark" size="sm" busy={!!pending && pending.startsWith("Buy")} disabled={!!pending || !ask} onClick={buy}>{ask ? buyLabel : "Waiting for an ask"}</Button>,
+        : <Button variant="spark" size="sm" busy={!!pending && pending.startsWith("Buy")} disabled={!!pending || !ask} onClick={buy}>{ask ? buyLabel : book.data ? "Waiting for an ask" : "Reading the book"}</Button>,
     },
   ];
 

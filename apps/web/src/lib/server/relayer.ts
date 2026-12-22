@@ -13,7 +13,7 @@ import { toNumber, UNIT } from "../format.ts";
 import { actions, ensureFunded, explain, flint, keypairSigner } from "../stellar.ts";
 import type { FaucetResult, SeriesView } from "../types.ts";
 import { dataDir } from "./store.ts";
-import { demoSeries, HttpError, invalidate } from "./views.ts";
+import { demoSeries, getOrderbook, HttpError, invalidate } from "./views.ts";
 
 let key: Keypair | undefined;
 export function relayer(): Keypair {
@@ -73,36 +73,55 @@ const SEED_ASKS = [
   { collateral: 4n * UNIT, price: 185_000_000n }, // 18.50 tUSDC per option
   { collateral: 4n * UNIT, price: 205_000_000n }, // 20.50
 ];
+/** The guided demo buys from someone else's ask worth at least 2 tUSDC; keep twice that on offer. */
+const MIN_OFFER_QUOTE = 4;
+/** The demo token's faucet gives the relayer one drip per five minutes, and each stocking spends most of one. */
+const FAUCET_COOLDOWN_SEC = 5 * 60;
 let rolling = false;
 let lastAttempt = 0;
 
-/** Creates and seeds a new five-minute series when the current one has mostly decayed. */
+/**
+ * Keeps a five-minute series with the relayer's asks on it: opens a new one when the current
+ * one has mostly decayed, and stocks a young one that has none. Anyone can open a series
+ * (`pnpm verify:testnet` does), so a young series is not proof that there is something to buy.
+ */
 export function keepDemoAlive(all: SeriesView[]) {
   if (rolling || process.env.FLINT_DISABLE_KEEPER === "1" || Date.now() - lastAttempt < 60_000) return;
   const current = demoSeries(all);
-  if (current && current.seriesAgeSec < ROLL_AFTER_SEC) return;
+  const young = current && current.seriesAgeSec < ROLL_AFTER_SEC ? current : undefined;
   rolling = true;
-  enqueue(rollDemoSeries)
-    .then((id) => console.log(`[keeper] demo series rolled to #${id}`))
-    .catch((err) => console.warn("[keeper] roll failed:", explain(err)))
+  (async () => {
+    if (young && (await getOrderbook(young.id)).asks.some((a) => a.seller === relayer().publicKey() && a.total >= MIN_OFFER_QUOTE)) return;
+    lastAttempt = Date.now();
+    // Stock the series in place only while its roll is still a faucet cooldown away. Later than
+    // that, the roll would find the relayer's drip spent and open a series it cannot stock.
+    const inPlace = young && ROLL_AFTER_SEC - young.seriesAgeSec >= FAUCET_COOLDOWN_SEC;
+    await enqueue(() => stockDemoSeries(inPlace ? young.id : undefined));
+  })()
+    .catch((err) => {
+      lastAttempt = Date.now(); // a failed read waits a minute too, so a dead RPC is not retried on every request
+      console.warn("[keeper] failed:", explain(err));
+    })
     .finally(() => {
       rolling = false;
-      lastAttempt = Date.now();
     });
 }
 
-async function rollDemoSeries(): Promise<bigint> {
+/** Lists the relayer's asks on series `into`, or on a new five-minute series when there is none to use. */
+async function stockDemoSeries(into?: number): Promise<void> {
   const signer = keypairSigner(relayer());
   await ensureFunded(signer.address);
-  const { value: id } = await actions.createSeries(signer, CONTRACTS.tJQQQ, CONTRACTS.tUSDC, 500n * UNIT, true, 300);
+  const id = into ?? Number((await actions.createSeries(signer, CONTRACTS.tJQQQ, CONTRACTS.tUSDC, 500n * UNIT, true, 300)).value);
   // The faucet has a five-minute cooldown; a leftover balance from the last roll is fine too.
   await actions.faucet(signer, CONTRACTS.tJQQQ, signer.address).catch(() => undefined);
   let balance = await flint.balance(CONTRACTS.tJQQQ, signer.address);
+  let listed = 0;
   for (const { collateral, price } of SEED_ASKS) {
     if (balance < collateral) break;
-    await actions.mintAndAsk(signer, Number(id), collateral, price, 3_600);
+    await actions.mintAndAsk(signer, id, collateral, price, 3_600);
     balance -= collateral;
+    listed++;
   }
   invalidate();
-  return id;
+  console.log(`[keeper] demo series #${id} ${into ? "stocked" : "opened"}: ${listed} of ${SEED_ASKS.length} asks listed`);
 }
