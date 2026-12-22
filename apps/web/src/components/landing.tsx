@@ -20,7 +20,7 @@ import { CHART, cx, Icon } from "@/components/ui";
 import { decayMultiplier, halfLifeWords } from "@/lib/decay-math";
 import { CONTRACTS, contractUrl, DEPLOYMENT, txUrl } from "@/lib/deployment";
 import { ago, duration, num, pct, tickTime, trim } from "@/lib/format";
-import { elapsed, LiveNum, LiveText, usePoll } from "@/lib/live";
+import { elapsed, LiveNum, LiveText, onFrame, usePoll } from "@/lib/live";
 import type { SeriesStatus, SeriesView } from "@/lib/types";
 
 gsap.registerPlugin(ScrollTrigger, SplitText);
@@ -45,6 +45,8 @@ const GUIDE = { dark: "border-white/20", light: "border-orbit/20", mid: "border-
 /** Stagger index for the CSS entrances. */
 const i = (n: number) => ({ "--i": n }) as CSSProperties;
 const clock = (sec: number) => (sec < 3_600 ? `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, "0")}` : duration(sec));
+/** Time left until a series next halves, counted from a read taken at `at`. */
+const halvingIn = (d: SeriesView, at: number) => clock(d.halfLifeSec - ((d.seriesAgeSec - d.ageSec + elapsed(d, at)) % d.halfLifeSec));
 
 /**
  * Runs `build` when scroll first brings `trigger` to the foot of the viewport. Hidden start
@@ -215,8 +217,6 @@ export function Landing() {
       const split = SplitText.create("[data-words]", { type: "words" });
       gsap.fromTo(split.words, { opacity: 0.3 }, { opacity: 1, ease: "none", stagger: 0.1, scrollTrigger: { trigger: "[data-words]", start: "top 80%", end: "top 24%", scrub: 0.5 } });
     });
-    // The wordmark rises out of the foot of the page.
-    gsap.fromTo("[data-wordmark]", { yPercent: 45 }, { yPercent: 0, ease: "none", scrollTrigger: { trigger: "[data-wordmark-box]", start: "top bottom", end: "bottom bottom", scrub: 0.6 } });
 
     // Live rows arrive after the first layout; keep the scroll positions honest.
     // Deferred, because refreshing inside the observer callback would resize what it observes.
@@ -253,7 +253,7 @@ export function Landing() {
         <Proof live={live} />
         <Faq />
       </main>
-      <Footer />
+      <Footer live={live} share={share} />
     </div>
   );
 }
@@ -319,7 +319,7 @@ function Tag({ label, swatch, children, className, style }: { label: string; swa
 
 function Hero({ live, share, scatter }: { live: Live; share: () => number; scatter: RefObject<number> }) {
   const d = live.demo;
-  const nextHalving = () => (d ? clock(d.halfLifeSec - ((d.seriesAgeSec - d.ageSec + elapsed(d, live.at)) % d.halfLifeSec)) : "");
+  const nextHalving = () => (d ? halvingIn(d, live.at) : "");
   return (
     <section data-hero data-tone="dark" className="on-indigo bg-dusk relative isolate overflow-hidden text-white">
       <div className={cx(SHELL, "flex flex-col pb-5 pt-[clamp(5.5rem,16svh,10rem)] md:min-h-[max(100svh,700px)] lg:pb-7")}>
@@ -867,18 +867,75 @@ function Faq() {
 const FOOT = "text-[17px] leading-tight text-white transition-colors duration-200 hover:text-apricot";
 const TERMINAL = [["/app", "Market"], ["/app/trade", "Trade and write"], ["/app/portfolio", "Portfolio and reclaim"], ["/app/audit", "Solvency audit"]];
 const DEPLOYED = [["flint_market", CONTRACTS.market], ["flint_book", CONTRACTS.book], ["flint_oracle_guard", CONTRACTS.oracleGuard]];
+const REPO = "https://github.com/moudybk1/flint";
+const OUT = <><Icon.external className="size-3.5 opacity-70" /><span className="sr-only"> (opens in a new tab)</span></>;
 
-function Footer() {
+/**
+ * A live percentage at display size, repainted per frame. The text face, per the numeral rule, with
+ * tabular digits so the figure holds still; the point and the sign sit outside them, because this
+ * face's tabular set widens those too.
+ */
+function Big({ value }: { value: () => number }) {
+  const whole = useRef<HTMLSpanElement>(null);
+  const part = useRef<HTMLSpanElement>(null);
+  const fn = useRef(value);
+  fn.current = value;
+  useEffect(() => onFrame(() => {
+    const [a, b] = fn.current().toFixed(4).split(".");
+    if (whole.current && whole.current.textContent !== a) whole.current.textContent = a;
+    if (part.current && part.current.textContent !== b) part.current.textContent = b;
+  }), []);
+  return (
+    <span className="tracking-[-0.04em]">
+      <span ref={whole} className="tabular-nums" />.<span ref={part} className="tabular-nums text-white/45" />%
+    </span>
+  );
+}
+
+/** The page closes on what it opened with: the live series, still halving, at the size of a headline. */
+function Footer({ live, share }: { live: Live; share: () => number }) {
+  const d = live.demo;
+  const bar = useRef<HTMLSpanElement>(null);
+  const fn = useRef(share);
+  fn.current = share;
+  useEffect(() => onFrame(() => { if (bar.current) bar.current.style.width = `${fn.current() * 100}%`; }), []);
+
   return (
     <footer className="on-indigo bg-evening -mt-px relative overflow-hidden text-white">
       <i aria-hidden="true" data-tone="dark" className="absolute top-[8rem]" />
       <Guides tone="dark" />
-      <div className={cx(SHELL, "relative pt-52")}>
-        <div className="grid gap-x-7 gap-y-12 lg:grid-cols-3">
+      <div className={cx(SHELL, "relative pb-5 pt-52 lg:pb-7")}>
+        <div data-reveal className="flex items-start justify-between gap-4">
+          <SectionLabel as="h2">Still halving</SectionLabel>
+          <Action href={d ? `/app/trade?series=${d.id}` : "/app"} solid>{d ? "Trade this series" : "Launch the terminal"}</Action>
+        </div>
+        <dl data-reveal className="mt-10 flex items-end justify-between gap-4 text-[clamp(2rem,7.2vw,6.75rem)] leading-[0.9] lg:mt-14">
+          <div>
+            <dt className={cx(LABEL, "flex items-center gap-2 text-ice")}><span aria-hidden="true" className="size-[7px] bg-coral" />Live claim</dt>
+            <dd className="mt-3 lg:mt-5">{d ? <Big value={() => share() * 100} /> : "…"}</dd>
+          </div>
+          <div className="text-right">
+            <dt className={cx(LABEL, "flex items-center justify-end gap-2 text-ice")}>Unlocked to writers<span aria-hidden="true" className="size-[7px] bg-[#8b93ff]" /></dt>
+            <dd className="mt-3 lg:mt-5">{d ? <Big value={() => (1 - share()) * 100} /> : "…"}</dd>
+          </div>
+        </dl>
+        {/* One line across the page: coral is still a claim, periwinkle has gone back to the writers. */}
+        <div data-reveal aria-hidden="true" className={cx("mt-5 flex h-2 lg:mt-7", d ? "bg-[#8b93ff]" : "bg-white/15")}>
+          {d && <span ref={bar} className="border-r-2 border-orbit bg-coral" style={{ width: `${share() * 100}%` }} />}
+        </div>
+        <div data-reveal className={cx(LABEL, "mt-4 flex flex-wrap justify-between gap-x-7 gap-y-2 leading-relaxed text-ice")}>
+          {d ? (
+            <>
+              <p><span className="num normal-case tracking-normal text-white">{d.ticker} #{d.id}</span>. Halves every {halfLifeWords(d.halfLifeSec)}, next in <LiveText className="num text-white" value={() => halvingIn(d, live.at)} /></p>
+              <p><LiveText value={() => `Read ${ago(elapsed(d, live.at))} from Stellar Testnet`} /></p>
+            </>
+          ) : <p>Reading the live series from Stellar Testnet</p>}
+        </div>
+
+        <div className="mt-20 grid gap-x-7 gap-y-12 border-t border-dotted border-white/25 pt-8 lg:mt-28 lg:grid-cols-3">
           <div data-reveal>
-            <Marker className="bg-white" />
-            <p className="mt-4 max-w-[16em] text-[22px] leading-tight tracking-[-0.02em]">Write a call, watch it halve, take your collateral back.</p>
-            <Action href="/app" solid className="mt-6">Launch the terminal</Action>
+            <Image src={LOGO.dark} alt="Flint Protocol" width={1600} height={480} sizes="140px" className="-ml-[22px] h-10 w-auto" />
+            <p className="mt-4 max-w-[19em] text-[17px] leading-snug text-ice">Perpetual options on Stellar that halve on a clock instead of expiring.</p>
           </div>
           <nav data-reveal aria-label="Terminal">
             <h2 className={cx(LABEL, "text-ice")}>Terminal</h2>
@@ -887,36 +944,29 @@ function Footer() {
             </ul>
           </nav>
           <div data-reveal className="flex items-start justify-between gap-5">
-            <nav aria-label="Contracts on Stellar Expert">
-              <h2 className={cx(LABEL, "text-ice")}>Contracts on Testnet</h2>
+            <nav aria-label="Contracts and source">
+              <h2 className={cx(LABEL, "text-ice")}>Contracts and source</h2>
               <ul className="mt-5 grid gap-1.5">
                 {DEPLOYED.map(([name, id]) => (
-                  <li key={name}>
-                    <a href={contractUrl(id)} target="_blank" rel="noreferrer" className={cx(FOOT, "num inline-flex items-center gap-1.5 text-[15px]")}>
-                      {name}<Icon.external className="size-3.5 opacity-70" /><span className="sr-only"> (opens in a new tab)</span>
-                    </a>
-                  </li>
+                  <li key={name}><a href={contractUrl(id)} target="_blank" rel="noreferrer" className={cx(FOOT, "num inline-flex items-center gap-1.5 text-[15px]")}>{name}{OUT}</a></li>
                 ))}
+                <li><a href={REPO} target="_blank" rel="noreferrer" className={cx(FOOT, "inline-flex items-center gap-1.5")}>Source on GitHub{OUT}</a></li>
               </ul>
             </nav>
-            <a href="#top" className="group flex flex-col items-end gap-2.5">
-              <span className={cx(LABEL, "text-ice")}>Back to top</span>
-              <span aria-hidden="true" className="grid size-8 place-items-center bg-white/10 transition-colors duration-200 group-hover:bg-white/20 lg:size-[26px]">
+            {/* Where the column is too narrow for the label, the arrow square stands alone. */}
+            <a href="#top" className="group -mt-2 inline-flex shrink-0 gap-px">
+              <span className={cx(CHIP, GHOST.dark, "max-sm:sr-only lg:max-xl:sr-only")}>Back to top</span>
+              <span aria-hidden="true" className={cx("grid size-8 place-items-center transition-colors duration-200 lg:size-[26px]", GHOST.dark)}>
                 <Icon.arrowDown className="size-3.5 rotate-180 transition-transform duration-300 ease-expo group-hover:-translate-y-0.5" />
               </span>
             </a>
           </div>
         </div>
-        <div className={cx(LABEL, "mt-16 grid gap-x-7 gap-y-3 border-y border-dotted border-white/25 py-5 leading-relaxed text-ice lg:grid-cols-3")}>
+        <div className={cx(LABEL, "mt-12 grid gap-x-7 gap-y-3 border-t border-dotted border-white/25 pt-5 leading-relaxed text-ice lg:grid-cols-3")}>
           <p>Built for Stellar Hacks: Full Orbit</p>
           <p>Stellar Testnet only. Test tokens with no value.</p>
           <p>Unaudited contracts. Not financial advice.</p>
         </div>
-      </div>
-      {/* The wordmark, set as wide as the page and cut off by its foot. */}
-      <div data-wordmark-box aria-hidden="true" className="relative mt-14 aspect-[100/23] overflow-hidden [mask-image:linear-gradient(180deg,black_25%,rgb(0_0_0/0.25)_100%)]">
-        <Image data-wordmark src="/brand/flint-wordmark-white-transparent.png" alt="" width={1200} height={360} sizes="150vw" loading="eager"
-          className="absolute left-[-23%] top-0 w-[146%] max-w-none -translate-y-1/4" />
       </div>
     </footer>
   );
