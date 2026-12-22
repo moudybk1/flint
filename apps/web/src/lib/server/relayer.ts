@@ -1,7 +1,7 @@
-// The Testnet relayer: a server-side account that pays for faucet drips and
-// keeps a fresh five-minute series available for the guided demo.
+// What the server signs on Testnet: faucet drips for visitors, and a fresh
+// five-minute series for the guided demo.
 //
-// Its key is generated on first use and stored in `apps/web/.data/relayer.json`
+// The series is written by the relayer. Its key is generated on first use and stored in `apps/web/.data/relayer.json`
 // (git-ignored), or read from FLINT_RELAYER_SECRET. It only ever holds
 // Friendbot XLM and test tokens.
 import fs from "node:fs";
@@ -10,7 +10,7 @@ import { Keypair, StrKey } from "@stellar/stellar-sdk";
 
 import { CONTRACTS } from "../deployment.ts";
 import { toNumber, UNIT } from "../format.ts";
-import { actions, ensureFunded, explain, flint, keypairSigner } from "../stellar.ts";
+import { actions, ensureFunded, explain, flint, keypairSigner, type Signer } from "../stellar.ts";
 import type { FaucetResult, SeriesView } from "../types.ts";
 import { dataDir } from "./store.ts";
 import { demoSeries, getOrderbook, HttpError, invalidate } from "./views.ts";
@@ -30,39 +30,51 @@ export function relayer(): Keypair {
   return key;
 }
 
-// One relayer account means one transaction at a time (sequence numbers).
-let tail: Promise<unknown> = Promise.resolve();
-let waiting = 0;
-function enqueue<T>(job: () => Promise<T>): Promise<T> {
-  waiting++;
-  const run = tail.then(job, job).finally(() => waiting--);
-  tail = run.catch(() => undefined);
+// --- Faucet -------------------------------------------------------------------
+
+/**
+ * The token faucet asks nobody for a signature, so any funded account can send a drip. Each server
+ * instance sends them from lanes of its own: throwaway accounts, kept in memory and funded by
+ * Friendbot on first use. An account carries one transaction at a time (sequence numbers), so what
+ * is shared is what queues: lanes are shared neither with the keeper below nor between instances.
+ */
+const lanes = Array.from({ length: 10 }, () => ({ signer: keypairSigner(Keypair.random()), jobs: 0, tail: Promise.resolve() as Promise<unknown> }));
+/** About five ledgers of waiting on every lane, which still fits the route's 60 seconds. Also bounds what anonymous callers can start. */
+const MAX_JOBS = 50;
+
+/** Runs `job` on the least busy lane, after the jobs already on it. */
+function onLane<T>(job: (signer: Signer) => Promise<T>): Promise<T> {
+  const lane = lanes.reduce((least, l) => (l.jobs < least.jobs ? l : least));
+  lane.jobs++;
+  const run = lane.tail
+    .then(() => ensureFunded(lane.signer.address))
+    .then(() => job(lane.signer))
+    .finally(() => lane.jobs--);
+  lane.tail = run.catch(() => undefined);
   return run;
 }
 
-/** Friendbot XLM for a new account plus one faucet drip of each demo token. */
-export function drip(address: unknown): Promise<FaucetResult> {
+async function pay(symbol: "tJQQQ" | "tUSDC", address: string): Promise<FaucetResult["drips"][number]> {
+  const send = () => onLane((signer) => actions.faucet(signer, CONTRACTS[symbol], address));
+  try {
+    // One more go, on another lane if this one is behind: the public RPC drops a request now and then.
+    // The token pays an address once per five minutes, so a second try can never pay twice.
+    const { hash, value } = await send().catch(send);
+    return { symbol, amount: toNumber(value), hash };
+  } catch (err) {
+    return { symbol, error: explain(err) };
+  }
+}
+
+/** Friendbot XLM for a new account plus one faucet drip of each demo token, all at once: a drip does not need the account to exist yet. */
+export async function drip(address: unknown): Promise<FaucetResult> {
   if (typeof address !== "string" || !StrKey.isValidEd25519PublicKey(address)) {
     throw new HttpError(400, "Send { \"address\": \"G…\" } with a valid Stellar account address.");
   }
-  // Bounds what an anonymous caller can make the relayer spend. The token
-  // contract itself enforces one drip per address every five minutes.
-  if (waiting >= 4) throw new HttpError(429, "The faucet is busy. Try again in a few seconds.");
-  return enqueue(async () => {
-    const signer = keypairSigner(relayer());
-    const [accountCreated] = await Promise.all([ensureFunded(address), ensureFunded(signer.address)]);
-    const drips: FaucetResult["drips"] = [];
-    for (const symbol of ["tJQQQ", "tUSDC"] as const) {
-      try {
-        const { hash, value } = await actions.faucet(signer, CONTRACTS[symbol], address);
-        drips.push({ symbol, amount: toNumber(value), hash });
-      } catch (err) {
-        drips.push({ symbol, error: explain(err) });
-      }
-    }
-    invalidate();
-    return { address, accountCreated, drips };
-  });
+  if (lanes.reduce((n, l) => n + l.jobs, 0) >= MAX_JOBS) throw new HttpError(429, "The faucet is busy. Try again in a few seconds.");
+  const [accountCreated, ...drips] = await Promise.all([ensureFunded(address), pay("tJQQQ", address), pay("tUSDC", address)]);
+  invalidate();
+  return { address, accountCreated, drips };
 }
 
 // --- Demo keeper --------------------------------------------------------------
@@ -96,7 +108,7 @@ export async function keepDemoAlive(all: SeriesView[]): Promise<void> {
     // Stock the series in place only while its roll is still a faucet cooldown away. Later than
     // that, the roll would find the relayer's drip spent and open a series it cannot stock.
     const inPlace = young && ROLL_AFTER_SEC - young.seriesAgeSec >= FAUCET_COOLDOWN_SEC;
-    await enqueue(() => stockDemoSeries(inPlace ? young.id : undefined));
+    await stockDemoSeries(inPlace ? young.id : undefined);
   } catch (err) {
     lastAttempt = Date.now(); // a failed read waits a minute too, so a dead RPC is not retried on every request
     console.warn("[keeper] failed:", explain(err));

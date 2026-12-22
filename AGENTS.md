@@ -26,9 +26,11 @@ Node runs the TypeScript in `scripts/` and `apps/web/src/lib/` directly, so thos
 - **Size decaying amounts for execution.** A signature commits to exact nested-call amounts and the claim keeps decaying after signing. Anything like "exercise all" or "buy the whole ask" goes through `sizeForExecution`.
 - **Keep the simulation leeway** in `invoke()` (`cpuInstructions`). Execution can cost more CPU than simulation predicted.
 - **Simulation and execution are a ledger apart.** A call that pays nothing when simulated (a reclaim in the ledger that just settled the position) has no token transfer in its footprint, and fails on-chain once something has accrued. Wait for the chain to show the payout first, as `actions.reclaim` does.
+- **A listing names spare order numbers.** The book numbers orders in sequence, so the entry a listing was simulated with is taken as soon as someone else lists first. Calls that place an ask pass `listed` to `invoke()`, which reserves the next `SPARE_ORDERS`. `node scripts/listing-load.ts` checks it.
 - **Settlement never reads an oracle.** Prices are advisory and must be labelled so in the UI.
 - **Never invent numbers.** Everything shown comes from a chain read; mocks are labelled as mocks.
-- **Server work that outlives a response goes through `after()`.** The live demo is on Vercel, where an instance is frozen once the response is sent. Module state (caches, the relayer queue) is per instance.
+- **Server work that outlives a response goes through `after()`.** The live demo is on Vercel, where an instance is frozen once the response is sent. Module state (caches, the faucet lanes) is per instance.
+- **The relayer signs for the demo series only.** An account carries one transaction at a time, and every instance shares the relayer, so anything a visitor waits for goes out on a lane (`onLane` in `lib/server/relayer.ts`). `node scripts/faucet-load.ts 25` checks it under load.
 - **`.vercelignore` is an allowlist.** `vercel deploy` uploads the working tree, so a new top-level file the build needs must be added there, and nothing else should be.
 - **The landing page must not import `@stellar/stellar-sdk`.** It uses `lib/live.tsx` and the API. Wallet and transaction code lives in `lib/client.tsx` and `lib/stellar.ts`.
 

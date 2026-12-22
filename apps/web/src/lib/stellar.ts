@@ -6,6 +6,7 @@ import {
   Address,
   Contract,
   Keypair,
+  SorobanDataBuilder,
   Transaction,
   TransactionBuilder,
   nativeToScVal,
@@ -26,6 +27,15 @@ const READ_SOURCE = "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF";
  * have to be accrued, which costs instructions simulation never saw.
  */
 const INSTRUCTION_LEEWAY = 3_000_000;
+/**
+ * Order numbers a listing may still take if others list first. The book numbers orders in sequence and a
+ * transaction only touches the entries it named when it was simulated, so naming just the next number
+ * lets one listing through per ledger and fails the rest. Twenty is what still fits: Testnet writes 297 KB
+ * per ledger, and a listing with this much room reserves about 14 KB of it.
+ */
+const SPARE_ORDERS = 20;
+/** Bytes one earlier listing adds to what this one writes: its order (named here, so counted) and its place in the series' list. */
+const ORDER_BYTES = 480;
 /** Max inclusion fee per transaction, in stroops (0.01 XLM). */
 const MAX_INCLUSION_FEE = "100000";
 
@@ -145,21 +155,48 @@ export function keypairSigner(keypair: Keypair): Signer {
   };
 }
 
-/** Simulates, budgets, signs, submits and waits for one contract call. */
+/** Lets a simulated listing land on any of the next `SPARE_ORDERS` order numbers as well as on `orderId`. */
+function withSpareOrders(data: SorobanDataBuilder, orderId: bigint): SorobanDataBuilder {
+  const spare = Array.from({ length: SPARE_ORDERS }, (_, n) =>
+    xdr.LedgerKey.contractData(
+      new xdr.LedgerKeyContractData({
+        contract: Address.fromString(CONTRACTS.book).toScAddress(),
+        key: xdr.ScVal.scvVec([arg.symbol("Order"), arg.u64(orderId + BigInt(n + 1))]),
+        durability: xdr.ContractDataDurability.temporary,
+      }),
+    ),
+  );
+  const { resources, resourceFee } = data.build();
+  return data
+    .appendFootprint([], spare)
+    .setResources(resources.instructions, resources.diskReadBytes, resources.writeBytes + SPARE_ORDERS * ORDER_BYTES)
+    // Pays for naming the extra entries (about 0.01 XLM); what is not used is refunded.
+    .setResourceFee(BigInt(resourceFee) + 200_000n);
+}
+
+/** Simulates, budgets, signs, submits and waits for one contract call. `listed` reads the new order's number from the result of a call that lists. */
 export async function invoke<T = unknown>(
   signer: Signer,
   contractId: string,
   method: string,
   args: xdr.ScVal[],
+  listed?: (value: T) => bigint,
 ): Promise<Receipt<T>> {
   const account = await server.getAccount(signer.address);
   const raw = invocation(account, contractId, method, args);
   const sim = await server.simulateTransaction(raw, { cpuInstructions: INSTRUCTION_LEEWAY });
   if (rpc.Api.isSimulationError(sim)) throw new Error(explain(sim.error));
+  if (listed && sim.result) withSpareOrders(sim.transactionData, listed(scValToNative(sim.result.retval) as T));
   const prepared = rpc.assembleTransaction(raw, sim).build();
 
   const signed = TransactionBuilder.fromXDR(await signer.sign(prepared.toXDR()), NETWORK_PASSPHRASE) as Transaction;
-  const sent = await server.sendTransaction(signed);
+  let sent = await server.sendTransaction(signed);
+  // The node did not queue it (it is busy). The same envelope can be sent again: it lands at most once.
+  for (let tries = 0; sent.status === "TRY_AGAIN_LATER" && tries < 8; tries++) {
+    await new Promise((r) => setTimeout(r, 1_000));
+    sent = await server.sendTransaction(signed);
+  }
+  if (sent.status === "TRY_AGAIN_LATER") throw new Error("Testnet is too busy to take the transaction right now. Nothing was sent. Please try again.");
   if (sent.status === "ERROR") {
     // e.g. txBadSeq when another transaction from this wallet landed first.
     const detail = JSON.stringify(sent.errorResult?.toXdrObject() ?? "", bigintSafe);
@@ -184,8 +221,13 @@ export const bigintSafe = (_: string, v: unknown) => (typeof v === "bigint" ? v.
 export async function ensureFunded(address: string): Promise<boolean> {
   const exists = () => server.getAccount(address).then(() => true, () => false);
   if (await exists()) return false;
-  const res = await fetch(`${FRIENDBOT_URL}?addr=${address}`);
-  if (!res.ok && res.status !== 400) throw new Error("Friendbot could not fund this wallet. Try again in a minute.");
+  // Friendbot turns some requests away when several accounts ask at once. 400 means the account exists by now.
+  for (let tries = 1; ; tries++) {
+    const res = await fetch(`${FRIENDBOT_URL}?addr=${address}`).catch(() => undefined);
+    if (res?.ok || res?.status === 400) break;
+    if (tries === 4) throw new Error("Friendbot could not fund this wallet. Try again in a minute.");
+    await new Promise((r) => setTimeout(r, tries * 1_000));
+  }
   // The RPC node can trail Friendbot by a ledger.
   for (let tries = 0; tries < 10 && !(await exists()); tries++) await new Promise((r) => setTimeout(r, 1_000));
   return true;
@@ -312,7 +354,7 @@ export const actions = {
       arg.i128(collateral),
       arg.i128(price),
       arg.u64(ttlSec),
-    ]),
+    ], ([orderId]) => orderId),
   placeAsk: (s: Signer, seriesId: number, activeQty: bigint, price: bigint, ttlSec: number) =>
     invoke<bigint>(s, book, "place_ask", [
       arg.address(s.address),
@@ -320,7 +362,7 @@ export const actions = {
       arg.i128(activeQty),
       arg.i128(price),
       arg.u64(ttlSec),
-    ]),
+    ], (orderId) => orderId),
   fillAsk: (s: Signer, orderId: bigint, activeQty: bigint, maxQuote: bigint) =>
     invoke<[bigint, bigint]>(s, book, "fill_ask", [
       arg.address(s.address),

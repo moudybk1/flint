@@ -49,6 +49,8 @@ To connect Varial (formerly Freighter), xBull, Albedo, LOBSTR, Rabet or Hana ins
 | `pnpm demo` | Starts the web app in development mode. |
 | `pnpm build` then `pnpm start` | Production build and server. |
 | `pnpm verify:testnet` | Two fresh accounts run write, list, buy, decay, reclaim and exercise against the live deployment, asserting balances at each step, printing every transaction link and holding each call to the CPU budget. Takes about two minutes. |
+| `node scripts/faucet-load.ts 25` | Sends 25 new visitors to a running app's faucet at the same moment and checks on-chain that each was paid in both tokens. Takes the app's URL as a second argument. |
+| `node scripts/listing-load.ts` | Sixteen fresh accounts write and list on one series at the same moment; every listing has to land. |
 | `pnpm indexer` | Keeps the SQLite index (snapshots, oracle ticks, events) current without a browser open. `pnpm indexer --once` runs a single pass. |
 | `pnpm contracts:test` | 24 contract tests, including the clawback path, 10,000 decay samples against floating point, and a solvency fuzz of 10,400 random operations over 26 seeds with every invariant checked after each. Takes about a minute. |
 | `pnpm contracts:build` | Builds the six WASM contracts (needs the Stellar CLI and the `wasm32v1-none` Rust target). |
@@ -128,7 +130,7 @@ The clawback drill on series #4 is two more: the issuer's clawback [`2ef33aec104
 | `GET /api/v1/oracles/guard` | Per-asset guard status and the three feeds behind it. |
 | `GET /api/v1/portfolio/:address` | Balances, long and short positions, open asks and recent activity for an account. |
 | `GET /api/v1/events?limit=&series=` | Indexed contract events. |
-| `POST /api/v1/faucet` `{ "address": "G..." }` | Friendbot funding plus tJQQQ and tUSDC from the relayer. |
+| `POST /api/v1/faucet` `{ "address": "G..." }` | Friendbot funding plus tJQQQ and tUSDC. Visitors are paid side by side: 25 at once all had their tokens within 25 seconds. |
 
 Index tables: `option_series`, `series_snapshots`, `orderbook_asks`, `protocol_events`, `oracle_feed_ticks`. The index is a cache of public chain data and can be deleted at any time.
 
@@ -140,7 +142,7 @@ Everything is optional. See `apps/web/.env.example`.
 | --- | --- |
 | `NEXT_PUBLIC_FLINT_RPC_URL` | Soroban RPC endpoint. Defaults to the public Testnet RPC. |
 | `NEXT_PUBLIC_SITE_URL` | Public URL, used for social preview links. |
-| `FLINT_RELAYER_SECRET` | Secret key of the Testnet account that pays for faucet drips and seeds the demo series. If unset, one is generated on first use, Friendbot-funded and stored in `apps/web/.data/relayer.json` (git-ignored, mode 0600). |
+| `FLINT_RELAYER_SECRET` | Secret key of the Testnet account that seeds the demo series. If unset, one is generated on first use, Friendbot-funded and stored in `apps/web/.data/relayer.json` (git-ignored, mode 0600). |
 | `FLINT_DISABLE_KEEPER` | Set to `1` to stop the server creating and stocking the five-minute series. |
 | `FLINT_DATA_DIR` | Where the SQLite index and relayer key live. |
 
@@ -188,7 +190,7 @@ These are places where the build differs from a literal reading of the brief, or
 - **XLM staleness is relaxed to one hour on Testnet.** The real oracle networks update their Testnet feeds far less often than on Mainnet. tJQQQ keeps the production parameters (300 s, 150 bps).
 - **Minimum half-life is five minutes**, which is what the guided demo uses. The long-dated series halve every seven days.
 - **The index is SQLite, in process.** API routes refresh it lazily while pages are open; `pnpm indexer` does the same on a loop. There is no separate database to run.
-- **A relayer account exists.** It only holds Friendbot XLM and test tokens, pays for faucet drips, and rolls the five-minute demo series.
+- **A relayer account exists.** It only holds Friendbot XLM and test tokens, and rolls the five-minute demo series. Faucet drips do not use it: each server instance sends them from ten throwaway accounts it keeps in memory, because an account carries one transaction at a time.
 - **The clawback drill is real.** Series #4 (tSAFO) had 30% of its vault clawed back on Testnet and was written down to 0.70 per claim. Both transactions are linked from the Audit screen and recorded under `evidence` in `deployments/testnet.json`.
 - **Three Soroban details the client handles for you.** A signature commits to the exact amounts of nested calls, so "max" amounts are sized for the ledger the transaction lands in (`sizeForExecution`), since the claim keeps decaying after you sign. Execution can need more CPU than simulation predicted, so transactions are assembled with instruction leeway. And a reclaim simulated in the same ledger that last settled the position pays nothing, so it would carry no token transfer in its footprint and fail a ledger later; `actions.reclaim` waits until the chain shows a payout.
 - **Load time, measured on the live site on 22 December 2026.** On a repeat visit the terminal's page load event fires at 0.2 s and the series data arrives at 1.0 s, inside the brief's 1.5 s. A first visit downloads 23 files (0.3 to 1.2 s here) before it can ask for data (0.3 to 0.5 s), so it can run past 1.5 s on a slow connection.
