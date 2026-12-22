@@ -84,19 +84,19 @@ function Shell({ children }: { children: ReactNode }) {
  * The frame every screen shares. Deep Orbit carries what is read: the screen's name, its live
  * readouts and the guided demo. White, below it, carries what is operated.
  */
-export function Screen({ title, lead, aside, children }: { title: string; lead: string; aside?: ReactNode; children: ReactNode }) {
+export function Screen({ title, lead, aside, guide = true, children }: { title: string; lead: string; aside?: ReactNode; guide?: boolean; children: ReactNode }) {
   const { series } = useTerminal();
   return (
     <>
       <div className="on-indigo bg-panel text-white">
-        <div className="mx-auto flex max-w-[1680px] flex-wrap items-end justify-between gap-x-12 gap-y-5 px-4 pb-5 pt-5 sm:px-5 sm:pt-6">
+        <div className="mx-auto flex max-w-[1680px] flex-wrap items-end justify-between gap-x-12 gap-y-5 px-4 pb-6 pt-6 sm:px-5 lg:pb-7 lg:pt-9">
           <div className="min-w-0">
-            <h1 className="text-[28px] font-semibold leading-none tracking-[-0.02em]">{title}</h1>
-            <p className="mt-3 max-w-[68ch] text-pretty text-sm leading-relaxed text-ice">{lead}</p>
+            <h1 className="text-[clamp(2.125rem,3.6vw,3.25rem)] leading-none tracking-[-0.036em]">{title}</h1>
+            <p className="mt-3.5 max-w-[60ch] text-pretty text-[15px] leading-relaxed text-ice">{lead}</p>
           </div>
           {aside}
         </div>
-        <DemoGuide />
+        {guide && <DemoGuide />}
       </div>
       <main id="main" className="mx-auto flex w-full max-w-[1680px] flex-1 flex-col gap-5 px-4 pb-16 pt-5 sm:px-5">
         {series.error && !series.data && (
@@ -448,7 +448,7 @@ function DemoGuide() {
             </div>
             <p aria-live="off" className={cx("mt-2 text-pretty text-[13px] leading-snug text-white", wide && "lg:min-h-9")}>{body}</p>
           </div>
-          {now ? now.action : current === -1 ? (
+          {now ? now.action : current === -1 && path !== "/app/portfolio" ? (
             <Link href="/app/portfolio" className={cx(buttonClass("white"), "group max-sm:w-full")}>
               See your positions <Icon.arrowRight className="transition-transform duration-200 group-hover:translate-x-0.5" />
             </Link>

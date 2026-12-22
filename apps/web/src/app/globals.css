@@ -140,23 +140,28 @@
 @utility bg-morning {
   background: linear-gradient(180deg, var(--dusk-2) 0rem, var(--dusk-1) 10rem, #f7f8fc 28rem);
 }
+/* A planet's limb: the dark ground of a section rises as a dome into the light page above it, under
+   a thin lit atmosphere. The first layer is exactly as tall as the dome's centre is deep, so its
+   whole lower edge is Deep Orbit and the flat colour below takes over without a seam. */
 @utility bg-nightfall {
   background:
     var(--grain),
-    linear-gradient(
-      180deg,
-      #f7f8fc 0rem,
-      var(--dusk-1) 4rem,
-      var(--dusk-2) 8rem,
-      var(--dusk-3) 12.5rem,
-      var(--dusk-4) 17rem,
-      var(--dusk-5) 19.5rem,
-      var(--dusk-6) 21.5rem,
-      var(--dusk-7) 23.5rem,
-      var(--dusk-8) 25rem,
-      #312e81 27rem,
-      #1e1b4b 46rem
-    );
+    radial-gradient(
+        ellipse 118% 64rem at 50% 82rem,
+        #1e1b4b 74%,
+        #312e81 84%,
+        var(--dusk-8) 87.5%,
+        var(--dusk-7) 90.5%,
+        var(--dusk-6) 93%,
+        var(--dusk-5) 95%,
+        var(--dusk-4) 96.8%,
+        var(--dusk-3) 98.4%,
+        var(--dusk-2) 100%,
+        var(--dusk-1) 108%,
+        #f7f8fc 122%
+      )
+      0 0 / 100% 82rem no-repeat,
+    #1e1b4b;
 }
 /* A dark dome over a lit horizon: the far edge of the ellipse is the light plateau, so the
    section's whole bottom edge is one colour and meets bg-morning without a seam. */
@@ -177,22 +182,25 @@
       var(--dusk-2) 100%
     );
 }
+/* The same limb, lower and nearer, for the end of the page. */
 @utility bg-evening {
   background:
     var(--grain),
-    linear-gradient(
-      180deg,
-      var(--dusk-1) 0rem,
-      var(--dusk-2) 2.5rem,
-      var(--dusk-3) 4.5rem,
-      var(--dusk-4) 6.5rem,
-      var(--dusk-5) 8.5rem,
-      var(--dusk-6) 10.5rem,
-      var(--dusk-7) 12.5rem,
-      var(--dusk-8) 14.5rem,
-      #312e81 17rem,
-      #1e1b4b 31rem
-    );
+    radial-gradient(
+        ellipse 118% 44rem at 50% 53rem,
+        #1e1b4b 70%,
+        #312e81 81%,
+        var(--dusk-8) 85%,
+        var(--dusk-7) 88.5%,
+        var(--dusk-6) 91.5%,
+        var(--dusk-5) 94%,
+        var(--dusk-4) 96.2%,
+        var(--dusk-3) 98.2%,
+        var(--dusk-2) 100%,
+        var(--dusk-1) 110%
+      )
+      0 0 / 100% 53rem no-repeat,
+    #1e1b4b;
 }
 /* Dark cards on light sections: Deep Orbit lit from below. */
 @utility bg-panel {

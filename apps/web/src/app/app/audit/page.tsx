@@ -33,6 +33,7 @@ export default function AuditPage() {
   const all = series.data?.series;
   const live = all?.filter((s) => !s.retired);
   const [picked, setPicked] = useState<number | null>(null);
+  const [showAll, setShowAll] = useState(false);
   const selected = live?.find((s) => s.id === picked) ?? live?.[0];
   const events = useApi<{ events: ProtocolEvent[] }>("/api/v1/events?limit=14", 8_000);
   const drill = all?.find((s) => s.status === "clawback_paused");
@@ -48,6 +49,8 @@ export default function AuditPage() {
     );
   }
   const covered = live.filter((s) => s.solvent).length;
+  // Short: the lasting vaults, the demo's, the one clawed back, and any that falls short. The rest is one click away.
+  const rows = live.filter((s) => showAll || s.halfLifeSec >= 86_400 || s.demo || !s.solvent || s.id === drill?.id || s.id === selected?.id);
   const eventSeries = (id: number) => {
     const s = all?.find((x) => x.id === id);
     return s ? `${seriesName(s)}, #${id}` : `#${id}`;
@@ -80,7 +83,7 @@ export default function AuditPage() {
                 </tr>
               </thead>
               <tbody>
-                {live.map((s) => {
+                {rows.map((s) => {
                   const active = s.id === selected?.id;
                   return (
                     <tr key={s.id} onClick={() => setPicked(s.id)} className={cx("cursor-pointer border-t border-line transition-colors duration-150", active ? "bg-[#eef0ff]" : "hover:bg-mist")}>
@@ -100,6 +103,11 @@ export default function AuditPage() {
                 })}
               </tbody>
             </table>
+            {(showAll || rows.length < live.length) && (
+              <button type="button" aria-expanded={showAll} onClick={() => setShowAll(!showAll)} className="w-full border-t border-line px-5 py-3.5 text-left text-[13px] font-semibold text-royal transition-colors duration-150 hover:bg-mist">
+                {showAll ? "Show fewer" : `Show all ${live.length} vaults`}
+              </button>
+            )}
         </Panel>
         {selected && <SeriesAudit key={selected.id} s={selected} />}
       </div>
@@ -204,7 +212,7 @@ function SeriesAudit({ s }: { s: SeriesView }) {
     <>
       <section aria-labelledby="audit-title" className="on-indigo flex min-w-0 flex-col bg-night p-5 text-white">
         <header className="flex flex-wrap items-baseline justify-between gap-3">
-          <h2 id="audit-title" className="text-[22px] font-semibold leading-none tracking-[-0.01em]">{seriesName(s)} <span className="text-sm font-normal tracking-normal text-ice">vault #{s.id}</span></h2>
+          <h2 id="audit-title" className="text-[clamp(1.5rem,2.1vw,1.875rem)] leading-none tracking-[-0.025em]">{seriesName(s)} <span className="text-sm font-normal tracking-normal text-ice">vault #{s.id}</span></h2>
           <ExternalLink href={contractUrl(CONTRACTS.market)} className="text-xs text-ice">Market contract</ExternalLink>
         </header>
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
@@ -274,17 +282,19 @@ function ClawbackDrill({ s, others }: { s: SeriesView; others: SeriesView[] }) {
             </li>
           </ol>
         </div>
-        <div className="bg-white px-5 py-4">
-          <h3 className="text-sm font-semibold">Every other vault is untouched</h3>
-          <ul className="mt-3 divide-y divide-line">
-            {others.map((o) => (
-              <li key={o.id} className="flex items-center justify-between gap-4 py-2 text-[13px]">
-                <span className="font-medium">{seriesName(o)} <span className="num text-xs font-normal text-muted">#{o.id}</span></span>
-                <span className="text-ok-ink">pays <span className="num">{num(o.collateralFactor, 2)}</span> per claim</span>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-3 text-xs leading-relaxed text-muted">Each series keeps its own books and each asset its own reserve, so a loss in one token cannot be socialised across the protocol.</p>
+        <div className="flex flex-col bg-white px-5 py-4">
+          <h3 className="text-sm font-semibold">What one claim pays today</h3>
+          <dl className="mt-3 grid grow grid-cols-2 gap-x-6">
+            <div className="flex flex-col border-t border-line pt-4">
+              <dt className="order-last mt-2 text-[13px] leading-snug text-muted">on {seriesName(s)}, the vault that lost collateral</dt>
+              <dd className="text-[clamp(2.75rem,5vw,4.5rem)] leading-none tracking-[-0.045em]">{num(s.collateralFactor, 2)}</dd>
+            </div>
+            <div className="flex flex-col border-t border-line pt-4">
+              <dt className="order-last mt-2 text-[13px] leading-snug text-muted">the lowest on the other {others.length} vaults</dt>
+              <dd className="text-[clamp(2.75rem,5vw,4.5rem)] leading-none tracking-[-0.045em]">{others.length ? num(Math.min(...others.map((o) => o.collateralFactor)), 2) : "—"}</dd>
+            </div>
+          </dl>
+          <p className="mt-5 text-pretty text-xs leading-relaxed text-muted">Each series keeps its own books and each asset its own reserve, so a loss in one token cannot be socialised across the protocol.</p>
         </div>
       </div>
     </Panel>

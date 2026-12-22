@@ -123,10 +123,10 @@ export function Panel({ className, children, ...props }: ComponentProps<"section
 
 export function PanelHead({ title, hint, children }: { title: string; hint?: ReactNode; children?: ReactNode }) {
   return (
-    <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line px-5 py-3.5">
+    <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line px-5 py-4">
       <div className="min-w-0">
-        <h2 className="label-caps flex items-center gap-2.5"><span aria-hidden="true" className="size-[5px] bg-coral" />{title}</h2>
-        {hint && <p className="mt-2 text-[13px] leading-snug text-muted">{hint}</p>}
+        <h2 className="text-[17px] font-semibold leading-tight tracking-[-0.012em]">{title}</h2>
+        {hint && <p className="mt-1.5 max-w-[72ch] text-pretty text-[13px] leading-snug text-muted">{hint}</p>}
       </div>
       {children}
     </header>
@@ -141,7 +141,7 @@ export function Stat({ label, children, big, swatch }: { label: ReactNode; child
         {swatch && <span aria-hidden="true" className="size-[7px] shrink-0" style={{ background: swatch }} />}
         {label}
       </dt>
-      <dd className={cx("num mt-2 leading-none text-white", big ? "text-2xl font-medium" : "text-lg")}>{children}</dd>
+      <dd className={cx("num mt-2 leading-none text-white", big ? "text-[clamp(1.5rem,2vw,1.875rem)] font-medium" : "text-[22px]")}>{children}</dd>
     </div>
   );
 }
@@ -251,3 +251,19 @@ export function Legend({ items }: { items: { color: string; label: string; dashe
     </ul>
   );
 }
+
+// --- Drawings -----------------------------------------------------------------------
+
+/**
+ * One option and the vault behind it, at each step. The product's own code: coral is the live claim,
+ * periwinkle is collateral that has unlocked, the outline is the vault.
+ */
+export const STAGES = {
+  write: <><rect x="8.5" y="8.5" width="47" height="47" /><rect x="16" y="16" width="32" height="32" fill={CHART.live} stroke="none" /></>,
+  sell: <><rect x="8.5" y="20.5" width="35" height="35" /><path d="M34 14.5h15.5v15" strokeDasharray="2 3" /><rect x="34" y="8" width="22" height="22" fill={CHART.live} stroke="none" /><path d="M20 38h12M26 32v12" /></>,
+  halve: <><rect x="8.5" y="8.5" width="47" height="47" /><rect x="16" y="16" width="32" height="15" fill={CHART.unlocked} stroke="none" /><rect x="16" y="33" width="32" height="15" fill={CHART.live} stroke="none" /></>,
+  release: <><path d="M24 8.5h31.5v47H8.5V32" /><rect x="0" y="8" width="20" height="20" fill={CHART.unlocked} stroke="none" /><rect x="24" y="33" width="24" height="15" fill={CHART.live} stroke="none" /></>,
+};
+export const Stage = ({ name, className }: { name: keyof typeof STAGES; className?: string }) => (
+  <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeWidth="1" aria-hidden="true" className={cx("shrink-0", className)}>{STAGES[name]}</svg>
+);

@@ -2,7 +2,7 @@
 // Screen 2: Trade & Write.
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useId, useState, type ReactNode } from "react";
+import { Suspense, useId, useRef, useState, type ReactNode } from "react";
 
 import { CHART, Halvings, Legend, PayoffChart, tickTime } from "@/components/charts";
 import { Button, cx, Empty, Field, Notice, Panel, PanelHead, Row, Skeleton, Stat } from "@/components/ui";
@@ -22,10 +22,11 @@ const onOffer = (a: AskRow, s: SeriesView) => sizeForExecution(BigInt(a.raw.qty)
 const fillable = (a: AskRow, s: SeriesView) => (onOffer(a, s) * BigInt(a.raw.price)) / UNIT >= MIN_NOTIONAL;
 
 const LEAD = "Buy an option for a one-time price, or lock collateral and sell one. You see what happens next before you sign anything.";
-/** Ticket, what follows from it, then the book. The book drops under the middle column before it drops under everything. */
-const COLUMNS = "grid grid-cols-1 items-start gap-5 lg:grid-cols-[23.5rem_minmax(0,1fr)] xl:grid-cols-[25rem_minmax(0,1fr)_22.5rem]";
-const TICKET = "lg:row-span-2 xl:row-span-1";
-const BOOK = "lg:col-start-2 xl:col-start-3";
+/** The ticket, and beside it what follows from it, with the offers underneath. */
+const COLUMNS = "grid grid-cols-1 items-start gap-5 lg:grid-cols-[23.5rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr] xl:grid-cols-[26rem_minmax(0,1fr)]";
+/** It stays in view while the offers are read, since picking one changes it. */
+const TICKET = "lg:sticky lg:top-[4.75rem] lg:row-span-2";
+const BOOK = "lg:col-start-2";
 
 /** The screen's own shape while the first read is in flight: ticket, consequences, book. */
 const LOADING = (
@@ -58,7 +59,13 @@ function Trade() {
   const wanted = Number(params.get("series"));
   const { series } = useTerminal();
   const all = series.data?.series;
-  const s = all?.find((x) => x.id === wanted) ?? all?.find((x) => x.demo) ?? all?.find((x) => x.status === "active");
+  // Without a link to one option, open on one that has a seller, and stay on it while the reads refresh.
+  const opened = useRef<number | undefined>(undefined);
+  const open = all?.filter((x) => x.status === "active" && !x.retired) ?? [];
+  if (!open.some((x) => x.id === opened.current)) {
+    opened.current = (open.find((x) => x.demo && x.askCount > 0) ?? open.find((x) => x.askCount > 0) ?? open.find((x) => x.demo) ?? open[0])?.id;
+  }
+  const s = all?.find((x) => x.id === wanted) ?? all?.find((x) => x.id === opened.current);
   const book = useApi<OrderbookView>(s ? `/api/v1/series/${s.id}/orderbook` : null, 4_000);
   const [tab, setTab] = useState<Side>(params.get("side") === "write" ? "write" : "buy");
   const [askId, setAskId] = useState<string | null>(null);
@@ -86,9 +93,14 @@ function Trade() {
           <label htmlFor="series" className="mb-1.5 block text-[13px] font-medium">Option, and how often it halves</label>
           <select id="series" value={s.id} onChange={(e) => { setAskId(null); router.replace(`/app/trade?series=${e.target.value}${tab === "write" ? "&side=write" : ""}`, { scroll: false }); }}
             className="h-11 w-full rounded-sm border border-line bg-white px-3 text-sm font-semibold transition-colors duration-150 hover:border-peri">
-            {all.filter((x) => !x.retired || x.id === s.id).map((x) => (
-              <option key={x.id} value={x.id}>{seriesName(x)}, {halfLifeWords(x.halfLifeSec)} (#{x.id})</option>
-            ))}
+            {([["For sale now", true], ["Nothing for sale yet", false]] as const).map(([label, sold]) => {
+              const group = all.filter((x) => (!x.retired || x.id === s.id) && x.askCount > 0 === sold);
+              return group.length > 0 && (
+                <optgroup key={label} label={label}>
+                  {group.map((x) => <option key={x.id} value={x.id}>{seriesName(x)}, {halfLifeWords(x.halfLifeSec)} (#{x.id})</option>)}
+                </optgroup>
+              );
+            })}
           </select>
         </div>
         {form}
@@ -148,7 +160,7 @@ function OrderBook({ s, book, askId, buying, onPick }: { s: SeriesView; book: Lo
         <table className="w-full border-collapse text-sm">
           <thead>
             <tr className="label-caps text-muted">
-              <th scope="col" className="py-3 pl-5 pr-1 text-left"><span className="sr-only">Pick</span></th>
+              <th scope="col" className={cx("py-3 pl-5 text-left", buying && "pr-1")}><span className="sr-only">Pick</span></th>
               <th scope="col" className="px-2 py-3 text-left font-semibold">Price each</th>
               <th scope="col" className="px-2 py-3 text-right font-semibold">Options</th>
               <th scope="col" className="py-3 pl-2 pr-5 text-right font-semibold">All of it</th>
@@ -163,7 +175,7 @@ function OrderBook({ s, book, askId, buying, onPick }: { s: SeriesView; book: Lo
               return (
                 <tr key={a.orderId} onClick={open ? () => onPick(a.orderId) : undefined}
                   className={cx("border-t border-line align-top transition-colors duration-150", open && "cursor-pointer hover:bg-mist", picked && "bg-[#eef0ff]")}>
-                  <td className={cx("py-3 pl-5 pr-1", buying && "w-9")}>
+                  <td className={cx("py-3 pl-5", buying ? "w-9 pr-1" : "w-5")}>
                     {open && <input type="radio" name="ask" checked={picked} onChange={() => onPick(a.orderId)} aria-label={`Buy at ${trim(a.price, 4)} ${s.quote.symbol} each`} className="mt-0.5 size-4 accent-royal" />}
                   </td>
                   <td className="px-2 py-3">
@@ -194,17 +206,17 @@ function OrderBook({ s, book, askId, buying, onPick }: { s: SeriesView; book: Lo
 
 // --- What happens next ------------------------------------------------------------
 
-const PART = "border-t border-dotted border-white/25 px-5 py-5";
+const PART = "min-w-0 border-t border-dotted border-white/25 px-5 py-5";
 
-/** The middle column: the consequences of the ticket beside it, in its own numbers. */
+/** Beside the ticket: the consequences of the ticket beside it, in its own numbers. */
 function Next({ title, lead, children }: { title: string; lead: ReactNode; children: ReactNode }) {
   return (
     <section aria-labelledby="next-title" className="on-indigo min-w-0 bg-night text-white">
       <header className="px-5 pb-5 pt-5">
-        <h2 id="next-title" className="text-lg font-semibold leading-tight">{title}</h2>
+        <h2 id="next-title" className="text-[clamp(1.5rem,2.1vw,1.875rem)] leading-[1.1] tracking-[-0.025em]">{title}</h2>
         <p className="mt-2 max-w-[60ch] text-pretty text-sm leading-relaxed text-ice">{lead}</p>
       </header>
-      {children}
+      <div className="grid xl:grid-cols-2 xl:divide-x xl:divide-dotted xl:divide-white/25">{children}</div>
     </section>
   );
 }
@@ -279,7 +291,7 @@ function WriteNext({ s, collateral, proceeds, ttl }: { s: SeriesView; collateral
         <h3 className="text-sm font-semibold">Three ways it can go</h3>
         <dl className="mt-3 divide-y divide-dotted divide-white/25">
           {outcomes.map((o) => (
-            <div key={o.when} className="grid gap-x-6 gap-y-1 py-3.5 first:pt-0 last:pb-0 sm:grid-cols-[11rem_1fr] lg:grid-cols-1 2xl:grid-cols-[11rem_1fr]">
+            <div key={o.when} className="grid gap-x-6 gap-y-1 py-3.5 first:pt-0 last:pb-0 sm:grid-cols-[11rem_1fr] xl:grid-cols-1 2xl:grid-cols-[11rem_1fr]">
               <dt className="text-[13px] font-semibold">{o.when}</dt>
               <dd className="text-pretty text-[13px] leading-relaxed text-ice">{o.then}</dd>
             </div>

@@ -7,7 +7,7 @@ import { CHART, DecayChart, ShareBar, tickTime } from "@/components/charts";
 import { buttonClass, cx, Icon, OracleBadge, Panel, PanelHead, Row, Skeleton, Stat, StatusBadge } from "@/components/ui";
 import { elapsed, LiveNum, useTick } from "@/lib/client";
 import { decayMultiplier, halfLifeWords } from "@/lib/decay-math";
-import { ago, duration, num, pct, seriesName, trim } from "@/lib/format";
+import { duration, num, pct, seriesName, trim } from "@/lib/format";
 import type { SeriesView } from "@/lib/types";
 
 import { Screen, useTerminal } from "./terminal";
@@ -16,12 +16,14 @@ export default function MarketPage() {
   const { series, demoHidden } = useTerminal();
   const all = series.data?.series;
   const [picked, setPicked] = useState<number | null>(null);
-  const [showRetired, setShowRetired] = useState(false);
+  const [showQuiet, setShowQuiet] = useState(false);
   const detail = useRef<HTMLElement>(null);
   const current = all?.filter((s) => !s.retired) ?? [];
-  const retired = (all?.length ?? 0) - current.length;
+  // Earlier five-minute options and ones nobody is selling would bury the few a visitor can act on.
+  const quiet = (s: SeriesView) => !s.demo && (s.retired || s.askCount === 0 || s.halfLifeSec <= 300);
+  const hidden = all?.filter(quiet).length ?? 0;
   // The demo series leads; it is the one where decay is visible in real time.
-  const rows = all?.filter((s) => showRetired || !s.retired).sort((a, b) => Number(b.demo) - Number(a.demo) || a.id - b.id);
+  const rows = all?.filter((s) => showQuiet || !quiet(s)).sort((a, b) => Number(b.demo) - Number(a.demo) || Number(quiet(a)) - Number(quiet(b)) || a.id - b.id);
   const selected = all?.find((s) => s.id === picked) ?? all?.find((s) => s.demo) ?? all?.[0];
 
   const pick = (id: number) => {
@@ -50,7 +52,7 @@ export default function MarketPage() {
             <thead>
               <tr className="label-caps text-muted">
                 <th scope="col" className="px-5 py-3 text-left font-semibold">Option</th>
-                <th scope="col" className="px-2.5 py-3 text-right font-semibold max-sm:hidden">Halves every</th>
+                <th scope="col" className="whitespace-nowrap px-2.5 py-3 text-right font-semibold max-sm:hidden">Halves every</th>
                 <th scope="col" className="px-2.5 py-3 text-right font-semibold">Still live</th>
                 <th scope="col" className="py-3 pl-2.5 pr-5 text-right font-semibold sm:pr-2.5">Price</th>
                 <th scope="col" className="py-3 pl-2.5 pr-5 text-right font-semibold max-sm:hidden">For sale</th>
@@ -67,26 +69,26 @@ export default function MarketPage() {
                 return (
                   <tr key={s.id} onClick={() => pick(s.id)}
                     className={cx("cursor-pointer border-t border-line transition-colors duration-150", active ? "bg-[#eef0ff]" : "hover:bg-mist")}>
-                    <th scope="row" className="px-5 py-3 text-left font-normal">
+                    <th scope="row" className="px-5 py-4 text-left font-normal">
                       <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
                         <span aria-hidden="true" className={cx("size-[5px] shrink-0 transition-colors duration-150", active ? "bg-coral" : "bg-line")} />
                         <button type="button" aria-pressed={active} onClick={() => pick(s.id)} className="rounded text-left text-[15px] font-semibold leading-tight text-orbit">
                           {seriesName(s)}
                         </button>
                         {s.status !== "active" && <StatusBadge status={s.status} />}
-                        {s.demo && <span className="text-xs text-muted max-sm:hidden">used by the demo</span>}
                       </span>
                       <span className="mt-1 block pl-[15px] text-xs leading-snug text-muted">
                         <span className="sm:hidden">Halves every {halfLifeWords(s.halfLifeSec)}</span>
-                        <span className="num max-sm:hidden">{s.ticker} #{s.id}</span>
+                        <span className="max-sm:hidden"><span className="num">{s.ticker} #{s.id}</span>{s.demo && ", demo"}</span>
                       </span>
                     </th>
                     <td className="whitespace-nowrap px-2.5 py-3 text-right max-sm:hidden">{halfLifeWords(s.halfLifeSec)}</td>
                     <td className="px-2.5 py-3 text-right">
                       <LiveNum dp={2} suffix="%" value={() => s.decayFactor * decayMultiplier(elapsed(s, series.at), s.halfLifeSec) * 100} />
+                      <ShareBar className="ml-auto mt-2 h-1 w-24 max-sm:w-16" live={() => s.decayFactor * decayMultiplier(elapsed(s, series.at), s.halfLifeSec)} />
                     </td>
                     <td className="whitespace-nowrap py-3 pl-2.5 pr-5 text-right sm:pr-2.5">
-                      {s.bestAsk === null ? <span className="text-muted">No offers</span> : <><span className="num">{trim(s.bestAsk, 4)}</span> <span className="text-xs text-muted max-sm:block">{s.quote.symbol}</span></>}
+                      {s.bestAsk === null ? <span className="text-muted">No offers</span> : <><span className="num text-[15px] font-medium">{trim(s.bestAsk, 4)}</span> <span className="text-xs text-muted max-sm:block">{s.quote.symbol}</span></>}
                     </td>
                     <td className="num py-3 pl-2.5 pr-5 text-right max-sm:hidden">{s.askCount ? num(s.askDepth, 2) : <span className="text-muted">0</span>}</td>
                   </tr>
@@ -94,11 +96,11 @@ export default function MarketPage() {
               })}
             </tbody>
           </table>
-          {retired > 0 && (
+          {hidden > 0 && (
             <div className="border-t border-line px-5 py-3">
               <label className="flex w-fit cursor-pointer items-center gap-2 text-[13px] text-muted">
-                <input type="checkbox" checked={showRetired} onChange={(e) => setShowRetired(e.target.checked)} className="size-4 accent-royal" />
-                Show {retired} older five-minute options that have decayed
+                <input type="checkbox" checked={showQuiet} onChange={(e) => setShowQuiet(e.target.checked)} className="size-4 accent-royal" />
+                Show {hidden} more: earlier five-minute options, and ones with nothing for sale
               </label>
             </div>
           )}
@@ -155,7 +157,7 @@ function SeriesDetail({ s, at, anchor }: { s: SeriesView; at: number; anchor: Re
         <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4 px-5 pt-5">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-3">
-              <h2 id="series-title" className="text-[22px] font-semibold leading-none tracking-[-0.01em]">{seriesName(s)}</h2>
+              <h2 id="series-title" className="text-[clamp(1.5rem,2.1vw,1.875rem)] leading-none tracking-[-0.025em]">{seriesName(s)}</h2>
               {s.status !== "active" && <StatusBadge status={s.status} />}
             </div>
             <p className="mt-2.5 max-w-[46ch] text-pretty text-sm leading-relaxed text-ice">
@@ -164,10 +166,13 @@ function SeriesDetail({ s, at, anchor }: { s: SeriesView; at: number; anchor: Re
           </div>
           {s.status === "active" ? (
             <div className="flex flex-wrap gap-2">
-              <Link href={`/app/trade?series=${s.id}`} className={cx(buttonClass(demoHidden ? "spark" : "white"), "group")}>
-                Buy it <Icon.arrowRight className="transition-transform duration-200 group-hover:translate-x-0.5" />
-              </Link>
-              <Link href={`/app/trade?series=${s.id}&side=write`} className={buttonClass("glass")}>Write and earn</Link>
+              {/* With nothing for sale the first thing to do is to be the seller. */}
+              {s.askCount > 0 && (
+                <Link href={`/app/trade?series=${s.id}`} className={cx(buttonClass(demoHidden ? "spark" : "white"), "group")}>
+                  Buy it <Icon.arrowRight className="transition-transform duration-200 group-hover:translate-x-0.5" />
+                </Link>
+              )}
+              <Link href={`/app/trade?series=${s.id}&side=write`} className={buttonClass(s.askCount > 0 ? "glass" : demoHidden ? "spark" : "white")}>Write and earn</Link>
             </div>
           ) : (
             <Link href={`/app/trade?series=${s.id}`} className={buttonClass("glass")}>See its offers</Link>
@@ -215,7 +220,6 @@ function SeriesDetail({ s, at, anchor }: { s: SeriesView; at: number; anchor: Re
       <Panel>
         <PanelHead title="The details" hint={<><span className="num font-medium text-orbit">{s.ticker} #{s.id}</span>, read from its contract a few seconds ago.</>} />
         <dl className="divide-y divide-line px-5 py-2">
-          <Row label="Strike" hint={`What a holder ${s.isCall ? "pays" : "is paid"} for 1 ${s.base.symbol}`}>{num(s.strike, 2)} {s.quote.symbol}</Row>
           <Row label="Reference price" hint="Advisory only. Exercising never reads it.">
             <ReferencePrice s={s} />
           </Row>
@@ -232,7 +236,6 @@ function SeriesDetail({ s, at, anchor }: { s: SeriesView; at: number; anchor: Re
             <span className={s.solvent ? "text-ok-ink" : "text-[#be123c]"}>{pct(s.solvencyRatio)}</span>
           </Row>
           {s.hasYield && <Row label="Yield on locked collateral" hint="Mock venue on Testnet">5.00% APY</Row>}
-          <Row label="Launched"><span className="font-sans">{ago(age)}</span></Row>
         </dl>
       </Panel>
     </div>

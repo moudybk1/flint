@@ -68,7 +68,7 @@ export function Halvings({ amount, unit, halfLifeSec, side }: { amount: number; 
         return (
           <li key={k} className="bg-white/[0.06] px-3 pb-3 pt-2.5">
             <p className="text-xs text-haze">{k === 0 ? "Now" : `In ${tickTime(k * halfLifeSec)}`}</p>
-            <div aria-hidden="true" className="mt-3 flex h-16 flex-col-reverse" style={{ background: CHART.unlocked }}>
+            <div aria-hidden="true" className="mt-3 flex h-16 flex-col-reverse xl:h-42" style={{ background: CHART.unlocked }}>
               <span className={cx(k > 0 && "border-t-2 border-orbit")} style={{ height: `${live * 100}%`, background: CHART.live }} />
             </div>
             <p className="num mt-3 text-[15px] leading-none text-white">{trim(shown, shown >= 100 ? 0 : 3)}</p>

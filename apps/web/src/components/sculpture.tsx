@@ -4,7 +4,7 @@
 // still a live claim; the periwinkle enamel in the inner ring runs along the share that has
 // unlocked to its writer. three.js is loaded after first paint and only by this file.
 import { useEffect, useRef } from "react";
-import type { BufferGeometry, Material, WebGLRenderer } from "three";
+import type { BufferGeometry, WebGLRenderer } from "three";
 
 import { onFrame } from "@/lib/live";
 
@@ -15,6 +15,7 @@ type Profile = [radius: number, height: number][];
 // channel cut into its outer and inner walls; the enamel is a strip lying in each channel.
 const CHAMFER = 0.02;
 const CHANNEL = 0.016;
+const MARKS = 180;
 function profiles(R: number, w: number, t: number): { metal: Profile; outer: Profile; inner: Profile } {
   const o = R + t / 2, n = R - t / 2, h = w / 2, g = w * 0.21, e = g - 0.004, lip = CHANNEL * 0.45;
   return {
@@ -30,13 +31,11 @@ function profiles(R: number, w: number, t: number): { metal: Profile; outer: Pro
   };
 }
 
-export function Sculpture({ share, turn, wire = false, label, className }: {
+export function Sculpture({ share, turn, label, className }: {
   /** Live share of the claim, 0..1. Read every frame. */
   share: () => number;
   /** Rotation about the vertical axis, in turns. Read every frame and eased towards. */
   turn?: () => number;
-  /** Drawn as dashed edges instead of metal. */
-  wire?: boolean;
   label: string;
   className?: string;
 }) {
@@ -66,38 +65,48 @@ export function Sculpture({ share, turn, wire = false, label, className }: {
       const trash: { dispose(): void }[] = [renderer];
       const keep = <X extends { dispose(): void }>(x: X) => (trash.push(x), x);
 
-      if (!wire) {
-        // What the metal reflects: a pale sky over dark ground, split by a bright horizon, the way
-        // chrome is lit for a photograph, plus soft boxes for the highlights. It is kept neutral so
-        // the metal reads as silver; two small panels add a trace of the brand's colours.
-        const studio = new T.Scene();
-        const dome = keep(new T.SphereGeometry(30, 48, 128));
-        const sky: [at: number, hex: number][] = [[-1, 0x0e0d1c], [-0.4, 0x25243a], [-0.02, 0x4c4d68], [0, 0xffffff], [0.05, 0xd5d9ea], [0.5, 0x8689a8], [1, 0x3b3c56]];
-        const tint: number[] = [];
-        const from = new T.Color(), to = new T.Color();
-        for (let k = 0; k < dome.attributes.position.count; k++) {
-          const y = Math.min(1, Math.max(-1, dome.attributes.position.getY(k) / 30));
-          const j = Math.max(1, sky.findIndex(([at]) => at >= y));
-          from.setHex(sky[j - 1][1]).lerp(to.setHex(sky[j][1]), (y - sky[j - 1][0]) / (sky[j][0] - sky[j - 1][0]));
-          tint.push(from.r, from.g, from.b);
-        }
-        dome.setAttribute("color", new T.Float32BufferAttribute(tint, 3));
-        studio.add(new T.Mesh(dome, keep(new T.MeshBasicMaterial({ vertexColors: true, side: T.BackSide }))));
-        const box = (hex: number, power: number, x: number, y: number, z: number, w: number, h: number) => {
-          const m = new T.Mesh(keep(new T.PlaneGeometry(w, h)), keep(new T.MeshBasicMaterial({ color: new T.Color(hex).multiplyScalar(power), side: T.DoubleSide })));
-          m.position.set(x, y, z);
-          m.lookAt(0, 0, 0);
-          studio.add(m);
-        };
-        box(0xffffff, 16, 2, 16, 6, 18, 9);
-        box(0xffffff, 10, -15, 4, 7, 4, 18);
-        box(0xe4e9ff, 7, 14, 2, -6, 3, 16);
-        box(0xffffff, 3.4, 0, 3, 18, 26, 12);
-        box(0x6366f1, 5, -8, -9, -10, 9, 4);
-        box(0xfb7185, 5, 9, -9, 8, 4, 3);
-        const pmrem = keep(new T.PMREMGenerator(renderer));
-        scene.environment = keep(pmrem.fromScene(studio, 0)).texture;
+      // What the metal reflects: a pale sky over dark ground, split by a bright horizon, the way
+      // chrome is lit for a photograph, plus soft boxes for the highlights. It is kept neutral so
+      // the metal reads as silver; two wide, faint panels add a trace of the brand's colours.
+      const studio = new T.Scene();
+      const dome = keep(new T.SphereGeometry(30, 64, 192));
+      const sky: [at: number, hex: number][] = [[-1, 0x0b0a18], [-0.45, 0x1f1e33], [-0.05, 0x55577a], [0.015, 0xf4f6ff], [0.09, 0xc9cee4], [0.5, 0x7c80a3], [1, 0x33344f]];
+      const tint: number[] = [];
+      const from = new T.Color(), to = new T.Color();
+      for (let k = 0; k < dome.attributes.position.count; k++) {
+        const y = Math.min(1, Math.max(-1, dome.attributes.position.getY(k) / 30));
+        const j = Math.max(1, sky.findIndex(([at]) => at >= y));
+        const f = (y - sky[j - 1][0]) / (sky[j][0] - sky[j - 1][0]);
+        from.setHex(sky[j - 1][1]).lerp(to.setHex(sky[j][1]), f * f * (3 - 2 * f));
+        tint.push(from.r, from.g, from.b);
       }
+      dome.setAttribute("color", new T.Float32BufferAttribute(tint, 3));
+      studio.add(new T.Mesh(dome, keep(new T.MeshBasicMaterial({ vertexColors: true, side: T.BackSide }))));
+      /** A soft box: its light falls off towards the edges over `soft` of its width, so a reflection never ends in a hard corner. */
+      const N = 64;
+      const box = (hex: number, power: number, x: number, y: number, z: number, w: number, h: number, soft: number) => {
+        const edge = (n: number) => { const f = Math.min(1, Math.min(n + 0.5, N - n - 0.5) / N / soft); return f * f * (3 - 2 * f); };
+        const px = new Uint8Array(N * N * 4);
+        for (let k = 0; k < N * N; k++) px.fill(255 * edge(k % N) * edge(Math.floor(k / N)), k * 4, k * 4 + 4);
+        const map = keep(new T.DataTexture(px, N, N));
+        map.magFilter = map.minFilter = T.LinearFilter;
+        map.needsUpdate = true;
+        const m = new T.Mesh(keep(new T.PlaneGeometry(w, h)), keep(new T.MeshBasicMaterial({ color: new T.Color(hex).multiplyScalar(power), map, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide })));
+        m.position.set(x, y, z);
+        m.lookAt(0, 0, 0);
+        studio.add(m);
+      };
+      box(0xffffff, 15, 2, 16, 6, 20, 9, 0.16);
+      box(0xffffff, 10, -15, 4, 7, 4.5, 20, 0.3);
+      box(0xe4e9ff, 7, 14, 2, -6, 3.5, 18, 0.3);
+      box(0xffffff, 3, 0, 3, 18, 28, 13, 0.3);
+      box(0x6366f1, 2.6, -9, -9, -10, 22, 12, 0.5);
+      box(0xfb7185, 1.8, 10, -9, 9, 14, 10, 0.5);
+      // Rendered at twice PMREM's own size: at the scale of the hero the default shows its pixels in the metal.
+      const cube = keep(new T.WebGLCubeRenderTarget(512, { type: T.HalfFloatType }));
+      new T.CubeCamera(0.1, 100, cube).update(renderer, studio);
+      const pmrem = keep(new T.PMREMGenerator(renderer));
+      scene.environment = keep(pmrem.fromCubemap(cube.texture)).texture;
 
       /** A ring swept from a profile. Each edge keeps its own normal, so a chamfer catches the light as a line, the way machined metal does. */
       const band = (profile: Profile, length: number): BufferGeometry => {
@@ -120,18 +129,10 @@ export function Sculpture({ share, turn, wire = false, label, className }: {
         return geo;
       };
 
-      const chrome = keep(new T.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.09 }));
-      const dashes = keep(new T.LineDashedMaterial({ color: 0xffffff, transparent: true, opacity: 0.62, dashSize: 0.028, gapSize: 0.034 }));
-      // Lacquer set into the channels: lit from within just enough to stay its own colour in shadow.
-      const enamel = (hex: number) => keep(new T.MeshStandardMaterial({ color: hex, emissive: hex, emissiveIntensity: 0.55, metalness: 0, roughness: 0.32, side: T.DoubleSide }));
-      /** The part in metal, or in wire mode its hard edges as a dashed drawing. */
-      const part = (geo: BufferGeometry, material: Material) => {
-        keep(geo);
-        if (!wire) return new T.Mesh(geo, material);
-        const lines = new T.LineSegments(keep(new T.EdgesGeometry(geo, 24)), dashes);
-        lines.computeLineDistances();
-        return lines;
-      };
+      const chrome = keep(new T.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: 0.07 }));
+      const engraved = keep(new T.MeshStandardMaterial({ color: 0x23213f, metalness: 1, roughness: 0.5 }));
+      // Lacquer set into the channels, under a clear coat: lit from within just enough to stay its own colour in shadow.
+      const enamel = (hex: number) => keep(new T.MeshPhysicalMaterial({ color: hex, emissive: hex, emissiveIntensity: 0.42, metalness: 0, roughness: 0.4, clearcoat: 1, clearcoatRoughness: 0.05, side: T.DoubleSide }));
 
       const rig = new T.Group();
       scene.add(rig);
@@ -143,8 +144,21 @@ export function Sculpture({ share, turn, wire = false, label, className }: {
         const face = 0.4, flat = Math.sqrt(1 - face * face), a = (lean * Math.PI) / 180;
         tilt.quaternion.setFromUnitVectors(UP, new T.Vector3(Math.cos(a) * flat, Math.sin(a) * flat, face));
         const spin = new T.Group();
-        spin.add(part(band(p.metal, TAU), chrome));
-        const strips = wire ? [] : [p.outer, p.inner].map((profile) => {
+        spin.add(new T.Mesh(keep(band(p.metal, TAU)), chrome));
+        // Graduations beside the channel, as on a bezel: every fifth one is longer. They give the metal its scale.
+        const marks = new T.InstancedMesh(keep(new T.BoxGeometry(0.003, 1, 0.0055)), engraved, MARKS);
+        const at = new T.Object3D();
+        for (let k = 0; k < MARKS; k++) {
+          const angle = (k / MARKS) * TAU, long = k % 5 === 0 ? 0.052 : 0.028;
+          at.position.set(Math.cos(angle) * (R + t / 2), w * 0.21 + 0.014 + long / 2, Math.sin(angle) * (R + t / 2));
+          at.rotation.y = -angle;
+          at.scale.y = long;
+          at.updateMatrix();
+          marks.setMatrixAt(k, at.matrix);
+        }
+        trash.push(marks);
+        spin.add(marks);
+        const strips = [p.outer, p.inner].map((profile) => {
           const m = new T.Mesh(new T.BufferGeometry(), enamel(hex));
           spin.add(m);
           return { m, profile };
@@ -171,14 +185,19 @@ export function Sculpture({ share, turn, wire = false, label, className }: {
       const unlocked = ring(1.2, 0.34, 0.1, 35, 0x6d76ff);
       trash.push(live, unlocked);
 
-      // The spark at the centre: the emblem's four-point star, cut as a jewel from two crossed spindles.
-      const core = new T.Group();
-      const jewel = keep(new T.MeshStandardMaterial({ color: 0xffb09c, emissive: 0xfb7185, emissiveIntensity: 0.42, metalness: 1, roughness: 0.16, flatShading: true }));
-      for (const [x, y] of [[0.56, 0.14], [0.14, 0.56]]) {
-        const spindle = part(new T.OctahedronGeometry(1), jewel);
-        spindle.scale.set(x, y, 0.15);
-        core.add(spindle);
-      }
+      // The spark at the centre: the emblem's four-point star, cut as a jewel. Each arm is two facets a side, meeting at a raised centre.
+      const rim = Array.from({ length: 8 }, (_, k) => {
+        const angle = (k * TAU) / 8, r = k % 2 ? 0.17 : 0.66;
+        return [Math.cos(angle) * r, Math.sin(angle) * r, 0];
+      });
+      const facets = rim.flatMap((p, k) => {
+        const q = rim[(k + 1) % 8];
+        return [...p, ...q, 0, 0, 0.2, ...q, ...p, 0, 0, -0.2];
+      });
+      const star = keep(new T.BufferGeometry());
+      star.setAttribute("position", new T.Float32BufferAttribute(facets, 3));
+      star.computeVertexNormals();
+      const core = new T.Mesh(star, keep(new T.MeshPhysicalMaterial({ color: 0xff9a8b, emissive: 0xfb7185, emissiveIntensity: 0.3, metalness: 0.92, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.04 })));
       rig.add(core);
 
       const size = new ResizeObserver(() => {
@@ -248,7 +267,7 @@ export function Sculpture({ share, turn, wire = false, label, className }: {
       gone = true;
       dispose?.();
     };
-  }, [wire]);
+  }, []);
 
   return <canvas ref={canvas} role="img" aria-label={label} className={className} style={{ opacity: 0, transition: "opacity 1.2s ease" }} />;
 }

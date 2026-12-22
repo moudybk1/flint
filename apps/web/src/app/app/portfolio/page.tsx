@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useId, useState, type ReactNode } from "react";
 
 import { ShareBar, tickTime } from "@/components/charts";
-import { Button, buttonClass, cx, Empty, ExternalLink, Field, Icon, Notice, Panel, PanelHead, Skeleton, Stat, StatusBadge } from "@/components/ui";
+import { Button, buttonClass, cx, Empty, ExternalLink, Field, Icon, Notice, Panel, PanelHead, Skeleton, Stage, type STAGES, Stat, StatusBadge } from "@/components/ui";
 import { elapsed, LiveNum, useTx, useWallet } from "@/lib/client";
 import { decayMultiplier, sizeForExecution } from "@/lib/decay-math";
 import { txUrl } from "@/lib/deployment";
@@ -23,10 +23,10 @@ const TD = "px-2 sm:px-3 py-3.5 text-right first:pl-5 first:text-left last:pr-5 
 /** Columns a phone does without: the row's own second line carries them there. */
 const WIDE = "max-sm:hidden";
 
-const PREVIEW = [
-  ["Options you hold", "Each one counts down as it halves. Exercise it here on any day you like."],
-  ["Options you wrote", "Collateral unlocks to you by the second. One click takes it back, and the rest keeps unlocking."],
-  ["Your listings and activity", "What you have for sale, and every transaction with a link to the chain."],
+const PREVIEW: { stage: keyof typeof STAGES; title: string; body: string }[] = [
+  { stage: "sell", title: "Options you wrote", body: "The price a buyer pays is yours at once. Your collateral follows as the option decays." },
+  { stage: "halve", title: "What has unlocked", body: "It grows by the second. One click takes it back, and the rest keeps unlocking." },
+  { stage: "release", title: "Options you hold", body: "Pay the strike and take the asset out of the vault, on any day you like." },
 ];
 
 export default function PortfolioPage() {
@@ -37,24 +37,30 @@ export default function PortfolioPage() {
 
   if (ready && !wallet) {
     return (
-      <Screen title="Portfolio" lead={LEAD}>
-        <Panel className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-          <div className="flex flex-col items-start p-5 sm:p-8">
-            <h2 className="text-xl font-semibold tracking-[-0.01em]">Your positions will show here</h2>
-            <p className="mb-6 mt-3 max-w-[46ch] text-pretty text-sm leading-relaxed text-muted">
-              One click creates a demo wallet in this browser and fills it with test tokens. Nothing to install. If you have a Stellar wallet, connect it at the top right instead.
-            </p>
-            <StartButton />
+      // The strip would offer the same first step as the panel, so here only the panel does.
+      <Screen title="Portfolio" lead={LEAD} guide={false}>
+        <section className="on-indigo bg-panel-lit grid flex-1 text-white lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+          <div className="flex flex-col items-start justify-between gap-12 p-5 sm:p-8 lg:p-10">
+            <h2 className="text-[clamp(2rem,3.9vw,3.75rem)] leading-[1.04] tracking-[-0.035em]">Nothing here yet.<br />One click starts it.</h2>
+            <div>
+              <p className="mb-6 max-w-[46ch] text-pretty text-[15px] leading-relaxed text-ice">
+                A demo wallet is created in this browser and filled with test tokens. Nothing to install. If you have a Stellar wallet, connect it at the top right instead.
+              </p>
+              <StartButton />
+            </div>
           </div>
-          <dl className="divide-y divide-line bg-mist px-5 sm:px-8 sm:py-3">
-            {PREVIEW.map(([title, body]) => (
-              <div key={title} className="py-5">
-                <dt className="text-sm font-semibold">{title}</dt>
-                <dd className="mt-1 max-w-[56ch] text-pretty text-[13px] leading-relaxed text-muted">{body}</dd>
+          <dl className="flex flex-col px-5 pb-5 sm:px-8 lg:py-6 lg:pl-0 lg:pr-10">
+            {PREVIEW.map((x) => (
+              <div key={x.title} className="flex flex-1 items-center gap-6 border-t border-dotted border-white/30 py-7 lg:gap-8 lg:first:border-t-0">
+                <Stage name={x.stage} className="size-16 lg:size-20" />
+                <div>
+                  <dt className="text-xl leading-tight tracking-[-0.02em]">{x.title}</dt>
+                  <dd className="mt-2 max-w-[44ch] text-pretty text-sm leading-relaxed text-ice">{x.body}</dd>
+                </div>
               </div>
             ))}
           </dl>
-        </Panel>
+        </section>
       </Screen>
     );
   }
