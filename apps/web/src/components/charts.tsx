@@ -15,6 +15,8 @@ export { CHART, Legend } from "./ui";
 export { tickTime } from "@/lib/format";
 
 const AXIS = { fontSize: 11, fill: CHART.text, fontFamily: "var(--font-mono)" };
+/** Keeps a label legible where a curve runs behind it. */
+const HALO = { stroke: CHART.surface, strokeWidth: 5, paintOrder: "stroke" };
 
 
 function TipCard({ title, rows }: { title: string; rows: { color?: string; label: string; value: string }[] }) {
@@ -61,15 +63,16 @@ export function ShareBar({ live, className }: { live: () => number; className?: 
  */
 export function Halvings({ amount, unit, halfLifeSec, side }: { amount: number; unit: string; halfLifeSec: number; side: "live" | "unlocked" }) {
   return (
-    <ol className="grid grid-cols-4 gap-px">
+    <ol className="grid grow grid-cols-4 gap-px">
       {[0, 1, 2, 3].map((k) => {
         const live = 2 ** -k;
         const shown = amount * (side === "live" ? live : 1 - live);
         return (
-          <li key={k} className="bg-white/[0.06] px-3 pb-3 pt-2.5">
+          <li key={k} className="flex flex-col bg-white/[0.06] px-3 pb-3 pt-2.5">
             <p className="text-xs text-haze">{k === 0 ? "Now" : `In ${tickTime(k * halfLifeSec)}`}</p>
-            <div aria-hidden="true" className="mt-3 flex h-16 flex-col-reverse xl:h-42" style={{ background: CHART.unlocked }}>
-              <span className={cx(k > 0 && "border-t-2 border-orbit")} style={{ height: `${live * 100}%`, background: CHART.live }} />
+            <div aria-hidden="true" className="mt-3 flex min-h-16 grow flex-col-reverse xl:min-h-42" style={{ background: CHART.unlocked }}>
+              <span className={cx(k > 0 && "border-t-2 border-orbit")} style={{ flex: `${live} 0 0`, background: CHART.live }} />
+              <span style={{ flex: `${1 - live} 0 0` }} />
             </div>
             <p className="num mt-3 text-[15px] leading-none text-white">{trim(shown, shown >= 100 ? 0 : 3)}</p>
             <p className="mt-1.5 text-xs text-haze">{unit === "options" && shown === 1 ? "option" : unit}</p>
@@ -114,7 +117,7 @@ export function DecayChart({ halfLifeSec, ageSec, height = 220 }: { halfLifeSec:
           <Area dataKey="live" type="monotone" stroke={CHART.live} strokeWidth={2} fill={CHART.live} fillOpacity={0.12} isAnimationActive={false} activeDot={{ r: 4, stroke: CHART.surface, strokeWidth: 2 }} />
           <Line dataKey="unlocked" type="monotone" stroke={CHART.unlocked} strokeWidth={2} dot={false} isAnimationActive={false} activeDot={{ r: 4, stroke: CHART.surface, strokeWidth: 2 }} />
           <ReferenceLine x={shown} stroke={CHART.strong} strokeWidth={1.5} strokeDasharray="6 4"
-            label={{ value: "Now", position: shown > span * 0.85 ? "insideTopRight" : "insideTopLeft", fill: CHART.strong, fontSize: 11, fontWeight: 600, offset: 6 }} />
+            label={{ value: "Now", position: shown > span * 0.85 ? "insideTopRight" : "insideTopLeft", fill: CHART.strong, fontSize: 11, fontWeight: 600, offset: 6, ...HALO }} />
           <ReferenceDot x={shown} y={alive} r={5} fill={CHART.live} stroke={CHART.surface} strokeWidth={2} />
           <ReferenceDot x={shown} y={1 - alive} r={5} fill={CHART.unlocked} stroke={CHART.surface} strokeWidth={2} />
         </ComposedChart>
@@ -129,12 +132,13 @@ export function CoverageChart({ history, unit }: {
   unit: string;
 }) {
   const clock = (ts: number) => new Date(ts * 1000).toISOString().slice(11, 16);
+  const from = history[0].ts, span = history[history.length - 1].ts - from;
   return (
     <div className="absolute inset-0" role="img" aria-label={`Vault balance against outstanding claims over time, in ${unit}. The vault stays at or above the sum of live claims and unlocked writer collateral.`}>
       <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart data={history} margin={{ top: 8, right: 28, bottom: 0, left: 0 }}>
+        <ComposedChart data={history} margin={{ top: 8, right: 18, bottom: 0, left: 0 }}>
           <CartesianGrid stroke={CHART.grid} vertical={false} />
-          <XAxis dataKey="ts" type="number" domain={["dataMin", "dataMax"]} tickFormatter={clock} tick={AXIS} tickLine={false} axisLine={{ stroke: CHART.grid }} tickMargin={8} tickCount={5} />
+          <XAxis dataKey="ts" type="number" domain={["dataMin", "dataMax"]} tickFormatter={clock} ticks={[0, 1, 2, 3, 4].map((k) => from + (span * k) / 4)} interval={0} tick={AXIS} tickLine={false} axisLine={{ stroke: CHART.grid }} tickMargin={8} />
           <YAxis domain={[0, "auto"]} tickCount={5} tick={AXIS} tickLine={false} axisLine={false} width={48} tickFormatter={(v: number) => trim(v, 1)} />
           <Tooltip cursor={{ stroke: CHART.text, strokeWidth: 1 }} isAnimationActive={false}
             content={({ active, payload }) => {

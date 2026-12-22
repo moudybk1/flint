@@ -261,7 +261,7 @@ export function Sculpture({ share, turn, label, className }: {
         removeEventListener("pointermove", move);
         trash.forEach((x) => x.dispose());
       };
-    });
+    }, () => {}); // The file did not arrive: as without WebGL, the page reads the same.
 
     return () => {
       gone = true;

@@ -29,7 +29,8 @@ export function usePoll<T>(path: string | null, intervalMs = 5_000, version = 0)
 
     const load = async () => {
       try {
-        const res = await fetch(fresh ? `${path}${path.includes("?") ? "&" : "?"}fresh=1` : path);
+        // With a limit: a request that is never answered would otherwise end the polling for good.
+        const res = await fetch(fresh ? `${path}${path.includes("?") ? "&" : "?"}fresh=1` : path, { signal: AbortSignal.timeout(20_000) });
         fresh = false;
         const json = await res.json();
         if (!alive) return;

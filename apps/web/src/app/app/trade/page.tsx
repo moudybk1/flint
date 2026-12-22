@@ -33,7 +33,7 @@ const LOADING = (
   <Screen title="Trade" lead={LEAD}>
     <div className={COLUMNS} aria-busy="true" aria-label="Loading the market">
       <Panel className={cx(TICKET, "p-5")}><Skeleton className="h-96 w-full" /></Panel>
-      <div className="bg-night p-5"><Skeleton className="h-96 w-full opacity-10" /></div>
+      <div className="border border-orbit bg-night p-5"><Skeleton className="h-96 w-full opacity-10" /></div>
       <Panel className={cx(BOOK, "p-5")}><Skeleton className="h-44 w-full" /></Panel>
     </div>
   </Screen>
@@ -111,7 +111,7 @@ function Trade() {
   return (
     <Screen title="Trade" lead={LEAD}
       aside={
-        <dl className="flex flex-wrap gap-x-10 gap-y-4 max-sm:hidden">
+        <dl className="flex flex-wrap gap-x-8 gap-y-4 max-sm:hidden 2xl:gap-x-10">
           <Stat label="Strike">{num(s.strike, s.strike < 10 ? 4 : 2)} {s.quote.symbol}</Stat>
           <Stat label="Halves every">{tickTime(s.halfLifeSec)}</Stat>
           <Stat label="Still live">
@@ -160,8 +160,8 @@ function OrderBook({ s, book, askId, buying, onPick }: { s: SeriesView; book: Lo
         <table className="w-full border-collapse text-sm">
           <thead>
             <tr className="label-caps text-muted">
-              <th scope="col" className={cx("py-3 pl-5 text-left", buying && "pr-1")}><span className="sr-only">Pick</span></th>
-              <th scope="col" className="px-2 py-3 text-left font-semibold">Price each</th>
+              {buying && <th scope="col" className="py-3 pl-5 pr-1 text-left"><span className="sr-only">Pick</span></th>}
+              <th scope="col" className={cx("py-3 pr-2 text-left font-semibold", buying ? "pl-2" : "pl-5")}>Price each</th>
               <th scope="col" className="px-2 py-3 text-right font-semibold">Options</th>
               <th scope="col" className="py-3 pl-2 pr-5 text-right font-semibold">All of it</th>
             </tr>
@@ -175,10 +175,12 @@ function OrderBook({ s, book, askId, buying, onPick }: { s: SeriesView; book: Lo
               return (
                 <tr key={a.orderId} onClick={open ? () => onPick(a.orderId) : undefined}
                   className={cx("border-t border-line align-top transition-colors duration-150", open && "cursor-pointer hover:bg-mist", picked && "bg-[#eef0ff]")}>
-                  <td className={cx("py-3 pl-5", buying ? "w-9 pr-1" : "w-5")}>
-                    {open && <input type="radio" name="ask" checked={picked} onChange={() => onPick(a.orderId)} aria-label={`Buy at ${trim(a.price, 4)} ${s.quote.symbol} each`} className="mt-0.5 size-4 accent-royal" />}
-                  </td>
-                  <td className="px-2 py-3">
+                  {buying && (
+                    <td className="w-9 py-3 pl-5 pr-1">
+                      {open && <input type="radio" name="ask" checked={picked} onChange={() => onPick(a.orderId)} aria-label={`Buy at ${trim(a.price, 4)} ${s.quote.symbol} each`} className="mt-0.5 size-4 accent-royal" />}
+                    </td>
+                  )}
+                  <td className={cx("py-3 pr-2", buying ? "pl-2" : "pl-5")}>
                     <span className="num font-medium">{trim(a.price, 4)}</span>
                     <span className="mt-1 block text-xs text-muted">{mine ? "Your listing" : buying && !open ? "Too little left" : <span className="num">{shortAddress(a.seller)}</span>}</span>
                   </td>
@@ -206,12 +208,12 @@ function OrderBook({ s, book, askId, buying, onPick }: { s: SeriesView; book: Lo
 
 // --- What happens next ------------------------------------------------------------
 
-const PART = "min-w-0 border-t border-dotted border-white/25 px-5 py-5";
+const PART = "flex min-w-0 flex-col border-t border-dotted border-white/25 px-5 py-5";
 
 /** Beside the ticket: the consequences of the ticket beside it, in its own numbers. */
 function Next({ title, lead, children }: { title: string; lead: ReactNode; children: ReactNode }) {
   return (
-    <section aria-labelledby="next-title" className="on-indigo min-w-0 bg-night text-white">
+    <section aria-labelledby="next-title" className="on-indigo min-w-0 border border-orbit bg-night text-white">
       <header className="px-5 pb-5 pt-5">
         <h2 id="next-title" className="text-[clamp(1.5rem,2.1vw,1.875rem)] leading-[1.1] tracking-[-0.025em]">{title}</h2>
         <p className="mt-2 max-w-[60ch] text-pretty text-sm leading-relaxed text-ice">{lead}</p>
@@ -243,7 +245,7 @@ function BuyNext({ s, units, price }: { s: SeriesView; units: bigint; price: num
       <div className={PART}>
         <h3 className="text-sm font-semibold">What you make when you exercise</h3>
         <p className="mt-1.5 text-xs leading-relaxed text-haze">
-          {s.quote.symbol} per option, against the price of {s.base.symbol}{price === null ? ". Nothing is for sale, so no price is taken off." : `, after the ${num(price, dp)} you paid.`}
+          {s.quote.symbol} per option, by the price of {s.base.symbol}{price === null ? ". Nothing is for sale, so no price is taken off." : `, less the ${num(price, dp)} paid.`}
         </p>
         <div className="mt-3">
           <Legend items={[
@@ -258,7 +260,7 @@ function BuyNext({ s, units, price }: { s: SeriesView; units: bigint; price: num
         {price !== null && (
           <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4">
             <Stat label="Break-even now">{num(breakEven(0), dp)}</Stat>
-            <Stat label="Break-even a halving later">{later > 0 ? num(later, dp) : "Out of reach"}</Stat>
+            <Stat label="After one halving">{later > 0 ? num(later, dp) : "Out of reach"}</Stat>
           </dl>
         )}
       </div>
@@ -347,7 +349,7 @@ function BuyTicket({ s, book, askId, disabled, frame, onWrite }: { s: SeriesView
   const { wallet } = useWallet();
   const { run, pending } = useTx();
   const balance = useBalance(s.quote.id);
-  // Untouched, the field follows a size that will still be on the picked offer.
+  // Untouched, the field follows a size that will still be on the picked offer. "max" follows the most that can be bought: a figure would be out of date within seconds.
   const [typed, setTyped] = useState<string | null>(null);
 
   const asks = book.data?.asks.filter((a) => a.seller !== wallet?.address) ?? [];
@@ -372,7 +374,7 @@ function BuyTicket({ s, book, askId, disabled, frame, onWrite }: { s: SeriesView
   const affordable = balance === null || balance === 0n ? available : (balance * UNIT) / price;
   const max = available < affordable ? available : affordable;
   const start = firstSize(price);
-  const qty = typed ?? toInput(toNumber(((start < available ? start : available) / 100_000n) * 100_000n));
+  const qty = typed === "max" ? toInput(toNumber(max)) : typed ?? toInput(toNumber(((start < available ? start : available) / 100_000n) * 100_000n));
   const units = toUnits(qty);
   const cost = units ? (units * price) / UNIT : 0n;
   const strike = units ? (units * BigInt(s.raw.strike)) / UNIT : 0n;
@@ -397,7 +399,7 @@ function BuyTicket({ s, book, askId, disabled, frame, onWrite }: { s: SeriesView
       {frame(
         <form onSubmit={(e) => { e.preventDefault(); submit(); }} className="flex flex-col gap-4">
           <Field id={`${id}-qty`} label="How many" unit="options" placeholder="0.0" value={qty} onChange={setTyped} error={error}
-            onMax={() => setTyped(toInput(toNumber(max)))}
+            onMax={() => setTyped("max")}
             hint={`${trim(toNumber(available), 2)} on this offer, at ${trim(ask.price, 4)} ${s.quote.symbol} each.`} />
           <dl className="divide-y divide-line border-y border-line">
             <Total label="You pay now">{num(toNumber(cost), 2)} {s.quote.symbol}</Total>

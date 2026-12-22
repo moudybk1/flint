@@ -270,7 +270,7 @@ export function useFaucet() {
   return () =>
     task("Get test funds", async () => {
       const address = (wallet ?? openDemo()).address;
-      const res = await fetch("/api/v1/faucet", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ address }) });
+      const res = await fetch("/api/v1/faucet", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ address }), signal: AbortSignal.timeout(70_000) });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error);
       const result = json as FaucetResult;

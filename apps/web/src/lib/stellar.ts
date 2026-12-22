@@ -18,6 +18,8 @@ import {
 import { CONTRACTS, FRIENDBOT_URL, NETWORK_PASSPHRASE, RPC_URL } from "./deployment.ts";
 
 export const server = new rpc.Server(RPC_URL);
+// The client waits forever by default. An answer that takes this long is not coming, and counts as lost below.
+server.httpClient.defaults.timeout = 10_000;
 
 /** JSON-RPC code of "preflight queue full; retry later". */
 const RPC_BUSY = -32004;
@@ -131,6 +133,9 @@ export function explain(raw: unknown): string {
   }
   if (/txBadSeq|tx_bad_seq/i.test(text)) return "Another transaction from this wallet just landed. Please try again.";
   if (/queue full|retry later|status code (429|503)/i.test(text)) return "Testnet is too busy to answer right now. Please try again in a moment.";
+  if (/timeout of|timed out|fetch failed|failed to fetch|load failed|networkerror/i.test(text)) {
+    return "The connection dropped before an answer came. Check your Portfolio before trying again: it may have gone through.";
+  }
   if (/txInsufficient|underfunded/i.test(text)) return "Not enough XLM to pay the network fee.";
   if (/Account not found|404/.test(text)) return "This wallet has no Testnet account yet. Get test funds first.";
   return text.length > 220 ? `${text.slice(0, 220)}…` : text;
@@ -281,7 +286,7 @@ export const bigintSafe = (_: string, v: unknown) => (typeof v === "bigint" ? v.
 export async function friendbot(address: string): Promise<void> {
   // It turns some requests away when several accounts ask at once. 400 means the account has its XLM by now.
   for (let tries = 1; ; tries++) {
-    const res = await fetch(`${FRIENDBOT_URL}?addr=${address}`).catch(() => undefined);
+    const res = await fetch(`${FRIENDBOT_URL}?addr=${address}`, { signal: AbortSignal.timeout(20_000) }).catch(() => undefined);
     if (res?.ok || res?.status === 400) return;
     if (tries === 4) throw new Error("Friendbot could not fund this wallet. Try again in a minute.");
     await new Promise((r) => setTimeout(r, tries * 1_000));

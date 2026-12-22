@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Azeret_Mono, Schibsted_Grotesk } from "next/font/google";
 
+import { Boot } from "@/components/boot";
+
 import "./globals.css";
 
 // Brand type: Schibsted Grotesk for UI and headlines, Azeret Mono for numerals.
@@ -37,6 +39,7 @@ export const viewport: Viewport = { themeColor: "#312E81", width: "device-width"
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${schibsted.variable} ${azeret.variable}`}>
+      <head><Boot /></head>
       <body>{children}</body>
     </html>
   );

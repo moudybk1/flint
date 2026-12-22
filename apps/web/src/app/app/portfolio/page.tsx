@@ -18,7 +18,7 @@ import { Screen, StartButton, useFaucet, useTerminal, type Portfolio } from "../
 const LEAD = "What you hold, what you wrote, and what is yours to take back right now.";
 const ARROW = <Icon.arrowRight className="transition-transform duration-200 group-hover:translate-x-0.5" />;
 
-const TH = "px-2 sm:px-3 py-3 text-right font-semibold first:pl-5 first:text-left last:pr-5 sm:first:pl-5 sm:last:pr-5";
+const TH = "whitespace-nowrap px-2 sm:px-3 py-3 text-right font-semibold first:pl-5 first:text-left last:pr-5 sm:first:pl-5 sm:last:pr-5";
 const TD = "px-2 sm:px-3 py-3.5 text-right first:pl-5 first:text-left last:pr-5 sm:first:pl-5 sm:last:pr-5";
 /** Columns a phone does without: the row's own second line carries them there. */
 const WIDE = "max-sm:hidden";
@@ -90,8 +90,9 @@ export default function PortfolioPage() {
   return (
     <Screen title="Portfolio" lead={LEAD}
       aside={
-        <div className="flex flex-wrap items-end gap-x-10 gap-y-4">
-          <dl className="flex flex-wrap gap-x-8 gap-y-4 sm:gap-x-10">
+        // On a phone the balances and the button share one grid of two columns.
+        <div className="flex flex-wrap items-end gap-x-10 gap-y-4 max-sm:grid max-sm:grid-cols-2 max-sm:justify-items-start max-sm:gap-x-4">
+          <dl className="flex flex-wrap gap-x-10 gap-y-4 max-sm:contents">
             {/* The faucet does not give tSAFO, so an empty balance of it is only noise. */}
             {p.balances.filter((b) => b.amount > 0 || b.token.symbol !== "tSAFO").map((b) => (
               <Stat key={b.token.id} label={<span className="normal-case tracking-normal">{b.token.symbol}</span>}>{num(b.amount, b.amount >= 1000 ? 2 : 4)}</Stat>
@@ -182,7 +183,7 @@ function OptionName({ seriesId, ticker, s, children }: { seriesId: number; ticke
     <>
       <span className="text-[15px] font-semibold leading-tight">{s ? seriesName(s) : ticker}</span>
       <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-        <span className="num whitespace-nowrap">{ticker} #{seriesId}</span>
+        <span className="num min-[390px]:whitespace-nowrap">{ticker} #{seriesId}</span>
         {children}
       </span>
     </>
@@ -193,11 +194,13 @@ function LongRow({ pos, s, p, since }: { pos: Position; s?: SeriesView; p: Portf
   const id = useId();
   const { run, pending } = useTx();
   const [open, setOpen] = useState(false);
-  const [qty, setQty] = useState("");
+  // Untouched, the field follows the most that will still be alive: a figure would be out of date within seconds.
+  const [typed, setTyped] = useState<string | null>(null);
   const dead = pos.status === "settlement_only" && (s?.decayFactor ?? 0) < 1e-6;
 
   // Sized for the ledger the transaction lands in: the balance keeps decaying until then.
   const max = sizeForExecution(BigInt(pos.raw.activeLong), pos.halfLifeSec);
+  const qty = typed ?? toInput(toNumber(max));
   const units = toUnits(qty);
   const strike = s ? BigInt(s.raw.strike) : 0n;
   const pays = s && units ? (s.isCall ? (units * strike) / UNIT : units) : 0n;
@@ -213,7 +216,7 @@ function LongRow({ pos, s, p, since }: { pos: Position; s?: SeriesView; p: Portf
   const submit = async () => {
     if (!units || error || !s) return;
     const ok = await run(`Exercise ${optionCount(trim(toNumber(units), 4))}`, (signer) => actions.exercise(signer, s.id, units));
-    if (ok) { setQty(""); setOpen(false); }
+    if (ok) setOpen(false);
   };
 
   return (
@@ -226,7 +229,7 @@ function LongRow({ pos, s, p, since }: { pos: Position; s?: SeriesView; p: Portf
         <td className={cx(TD, WIDE, "num text-muted")}>{s && !dead ? duration(pos.halfLifeSec - (s.seriesAgeSec % pos.halfLifeSec)) : "—"}</td>
         <td className={cx(TD, WIDE, "num")}>{s ? `${num(s.strike, 2)} ${s.quote.symbol}` : "—"}</td>
         <td className={TD}>
-          <Button variant={open ? "outline" : "solid"} size="sm" aria-expanded={open} disabled={dead || !s} onClick={() => { setOpen(!open); if (!open) setQty(toInput(toNumber(max))); }}>
+          <Button variant={open ? "outline" : "solid"} size="sm" aria-expanded={open} disabled={dead || !s} onClick={() => { setOpen(!open); setTyped(null); }}>
             {open ? "Close" : dead ? "Fully decayed" : "Exercise"}
           </Button>
         </td>
@@ -234,10 +237,10 @@ function LongRow({ pos, s, p, since }: { pos: Position; s?: SeriesView; p: Portf
       {open && s && (
         <tr className="border-t border-line bg-mist">
           <td colSpan={5} className="px-5 py-4">
-            <form onSubmit={(e) => { e.preventDefault(); submit(); }} className="flex flex-wrap items-end gap-x-6 gap-y-4">
-              <Field id={`${id}-qty`} className="w-full max-w-[280px]" label="Options to exercise" unit="options" value={qty} onChange={setQty} error={error}
-                onMax={() => setQty(toInput(toNumber(max)))} />
-              <dl className="flex gap-8 pb-1 text-sm">
+            <form onSubmit={(e) => { e.preventDefault(); submit(); }} className="flex flex-wrap gap-x-6 gap-y-4">
+              <Field id={`${id}-qty`} className="w-full sm:max-w-[280px]" label="Options to exercise" unit="options" value={qty} onChange={setTyped} error={error}
+                onMax={() => setTyped(null)} />
+              <dl className="flex flex-wrap gap-x-8 gap-y-3 text-sm sm:order-last sm:w-full">
                 <div>
                   <dt className="text-xs text-muted">You pay</dt>
                   <dd className="num mt-1 font-medium">{num(toNumber(pays), 2)} {payToken?.symbol}</dd>
@@ -247,7 +250,7 @@ function LongRow({ pos, s, p, since }: { pos: Position; s?: SeriesView; p: Portf
                   <dd className="num mt-1 font-medium">{trim(gets, 7)} {s.collateral.symbol}</dd>
                 </div>
               </dl>
-              <Button type="submit" variant="spark" busy={!!pending && pending.startsWith("Exercise")} disabled={!!pending || !units || !!error}>{units && !error ? `Pay ${num(toNumber(pays), 2)} ${payToken?.symbol} and exercise` : "Exercise"}</Button>
+              <Button type="submit" variant="spark" className="h-11 max-sm:w-full sm:mt-[24.56px]" busy={!!pending && pending.startsWith("Exercise")} disabled={!!pending || !units || !!error}>{units && !error ? `Pay ${num(toNumber(pays), 2)} ${payToken?.symbol} and exercise` : "Exercise"}</Button>
             </form>
             {s.collateralFactor < 1 && (
               <p className="mt-3 text-xs text-[#be123c]">After the issuer clawback this series pays {num(s.collateralFactor, 2)} of each claim, and the strike is charged on what you receive.</p>
@@ -306,7 +309,7 @@ function OpenAsks({ p, all, since }: { p: Portfolio; all: SeriesView[]; since: (
           <thead>
             <tr className="label-caps text-muted">
               <th scope="col" className={TH}>Option</th>
-              <th scope="col" className={TH}>Price each</th>
+              <th scope="col" className={TH}>Price<span className={WIDE}> each</span></th>
               <th scope="col" className={cx(TH, WIDE)}>Options left</th>
               <th scope="col" className={cx(TH, WIDE)}>For sale for</th>
               <th scope="col" className={TH}><span className="sr-only">Cancel</span></th>

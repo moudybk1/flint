@@ -38,7 +38,7 @@ export default function MarketPage() {
         ? "Options that never expire: each one halves on a clock instead. Pick one to watch it, then buy it or write your own."
         : "New here? The four steps below take you through the whole life of an option. Nothing to install, and only test tokens are used."}
       aside={current.length > 0 && (
-        <dl className="flex flex-wrap gap-x-8 gap-y-4 max-sm:hidden sm:gap-x-10">
+        <dl className="flex flex-wrap gap-x-8 gap-y-4 max-sm:hidden 2xl:gap-x-10">
           <Stat label="Options listed">{current.length}</Stat>
           <Stat label="Offers to buy from">{current.reduce((n, s) => n + s.askCount, 0)}</Stat>
           <Stat label="Lowest vault coverage">{pct(Math.min(...current.map((s) => s.solvencyRatio)))}</Stat>
@@ -53,7 +53,7 @@ export default function MarketPage() {
               <tr className="label-caps text-muted">
                 <th scope="col" className="px-5 py-3 text-left font-semibold">Option</th>
                 <th scope="col" className="whitespace-nowrap px-2.5 py-3 text-right font-semibold max-sm:hidden">Halves every</th>
-                <th scope="col" className="px-2.5 py-3 text-right font-semibold">Still live</th>
+                <th scope="col" className="whitespace-nowrap px-2.5 py-3 text-right font-semibold max-sm:px-1.5">Still live</th>
                 <th scope="col" className="py-3 pl-2.5 pr-5 text-right font-semibold sm:pr-2.5">Price</th>
                 <th scope="col" className="py-3 pl-2.5 pr-5 text-right font-semibold max-sm:hidden">For sale</th>
               </tr>
@@ -69,21 +69,21 @@ export default function MarketPage() {
                 return (
                   <tr key={s.id} onClick={() => pick(s.id)}
                     className={cx("cursor-pointer border-t border-line transition-colors duration-150", active ? "bg-[#eef0ff]" : "hover:bg-mist")}>
-                    <th scope="row" className="px-5 py-4 text-left font-normal">
+                    <th scope="row" className="relative py-4 pl-[35px] pr-2.5 text-left font-normal max-sm:pr-1.5">
+                      <span aria-hidden="true" className={cx("absolute left-5 top-[1.4375rem] size-[5px] transition-colors duration-150", active ? "bg-coral" : "bg-line")} />
                       <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-                        <span aria-hidden="true" className={cx("size-[5px] shrink-0 transition-colors duration-150", active ? "bg-coral" : "bg-line")} />
                         <button type="button" aria-pressed={active} onClick={() => pick(s.id)} className="rounded text-left text-[15px] font-semibold leading-tight text-orbit">
                           {seriesName(s)}
                         </button>
                         {s.status !== "active" && <StatusBadge status={s.status} />}
                       </span>
-                      <span className="mt-1 block pl-[15px] text-xs leading-snug text-muted">
-                        <span className="sm:hidden">Halves every {halfLifeWords(s.halfLifeSec)}</span>
-                        <span className="max-sm:hidden"><span className="num">{s.ticker} #{s.id}</span>{s.demo && ", demo"}</span>
+                      <span className="mt-1 block text-xs leading-snug text-muted">
+                        <span className="sm:hidden">Halves every <span className="whitespace-nowrap">{halfLifeWords(s.halfLifeSec)}</span></span>
+                        <span className="whitespace-nowrap max-sm:hidden"><span className="num">{s.ticker} #{s.id}</span>{s.demo && <span className="xl:max-[1400px]:hidden">, demo</span>}</span>
                       </span>
                     </th>
                     <td className="whitespace-nowrap px-2.5 py-3 text-right max-sm:hidden">{halfLifeWords(s.halfLifeSec)}</td>
-                    <td className="px-2.5 py-3 text-right">
+                    <td className="px-2.5 py-3 text-right max-sm:px-1.5">
                       <LiveNum dp={2} suffix="%" value={() => s.decayFactor * decayMultiplier(elapsed(s, series.at), s.halfLifeSec) * 100} />
                       <ShareBar className="ml-auto mt-2 h-1 w-24 max-sm:w-16" live={() => s.decayFactor * decayMultiplier(elapsed(s, series.at), s.halfLifeSec)} />
                     </td>
@@ -99,14 +99,14 @@ export default function MarketPage() {
           {hidden > 0 && (
             <div className="border-t border-line px-5 py-3">
               <label className="flex w-fit cursor-pointer items-center gap-2 text-[13px] text-muted">
-                <input type="checkbox" checked={showQuiet} onChange={(e) => setShowQuiet(e.target.checked)} className="size-4 accent-royal" />
+                <input type="checkbox" checked={showQuiet} onChange={(e) => setShowQuiet(e.target.checked)} className="shrink-0 size-4 accent-royal" />
                 Show {hidden} more: earlier five-minute options, and ones with nothing for sale
               </label>
             </div>
           )}
         </Panel>
 
-        {selected ? <SeriesDetail s={selected} at={series.at} anchor={detail} /> : <div className={cx(DETAIL, "bg-night p-5")}><Skeleton className="h-[420px] w-full opacity-10" /></div>}
+        {selected ? <SeriesDetail s={selected} at={series.at} anchor={detail} /> : <div className={cx(DETAIL, "border border-orbit bg-night p-5")}><Skeleton className="h-[420px] w-full opacity-10" /></div>}
         <Glossary />
       </div>
     </Screen>
@@ -153,7 +153,7 @@ function SeriesDetail({ s, at, anchor }: { s: SeriesView; at: number; anchor: Re
 
   return (
     <div className={cx(DETAIL, "flex flex-col gap-5")}>
-      <section ref={anchor} aria-labelledby="series-title" className="on-indigo scroll-mt-28 bg-night text-white">
+      <section ref={anchor} aria-labelledby="series-title" className="on-indigo scroll-mt-28 border border-orbit bg-night text-white">
         <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4 px-5 pt-5">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-3">
@@ -195,7 +195,7 @@ function SeriesDetail({ s, at, anchor }: { s: SeriesView; at: number; anchor: Re
           <DecayChart halfLifeSec={s.halfLifeSec} ageSec={age} />
         </div>
         <details className="px-5 pb-5 pt-3 text-xs text-ice">
-          <summary className="w-fit rounded font-medium underline decoration-orbit-line hover:decoration-haze">Show as a table</summary>
+          <summary className="-my-1.5 w-fit rounded py-1.5 font-medium underline decoration-orbit-line hover:decoration-haze">Show as a table</summary>
           <table className="num mt-3 w-full max-w-sm border-collapse text-right">
             <thead>
               <tr className="text-haze">
@@ -225,7 +225,7 @@ function SeriesDetail({ s, at, anchor }: { s: SeriesView; at: number; anchor: Re
           </Row>
           {moneyness !== null && (
             <Row label="Worth if exercised now" hint="Against the advisory reference price">
-              {moneyness > 0 ? `${num(moneyness, moneyness < 10 ? 4 : 2)} ${s.quote.symbol}` : <span className="font-sans text-muted">Nothing yet: the price is {s.isCall ? "below" : "above"} the strike</span>}
+              {moneyness > 0 ? `${num(moneyness, moneyness < 10 ? 4 : 2)} ${s.quote.symbol}` : <span className="whitespace-normal font-sans text-muted">Nothing yet: the price is {s.isCall ? "below" : "above"} the strike</span>}
             </Row>
           )}
           <Row label="Options outstanding">

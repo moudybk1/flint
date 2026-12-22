@@ -37,7 +37,7 @@ const SHELL = "px-4 sm:px-6 lg:px-7";
 const LABEL = "text-[11px] font-medium uppercase leading-none tracking-[0.09em]";
 const H2 = "text-[clamp(2.5rem,4.72vw,4.75rem)] leading-[1.04] tracking-[-0.032em]";
 const CHIP = cx(LABEL, "inline-flex h-8 items-center whitespace-nowrap px-3 backdrop-blur-md transition-colors duration-200");
-const BIG = "inline-flex h-12 grow items-center whitespace-nowrap px-5 text-[13px] font-semibold uppercase leading-none tracking-[0.07em] backdrop-blur-md transition-colors duration-200";
+const BIG = "inline-flex h-12 grow items-center whitespace-nowrap px-5 max-[359px]:px-3 text-[13px] font-semibold uppercase leading-none tracking-[0.07em] backdrop-blur-md transition-colors duration-200";
 const GHOST: Record<Tone, string> = {
   dark: "bg-white/10 text-white hover:bg-white/20 group-hover:bg-white/20",
   light: "bg-orbit/[0.07] text-orbit hover:bg-orbit/[0.14] group-hover:bg-orbit/[0.14]",
@@ -153,12 +153,15 @@ export function Landing() {
 
     const hero = { trigger: "[data-hero]", start: "top top", end: "bottom 30%" };
     ScrollTrigger.create({ ...hero, onUpdate: (self) => (scatter.current = self.progress) });
-    // ponytail: read once. Below 768px the hero is a tall stack, so its parts stay put; a resize across that width needs a reload to switch.
-    if (innerWidth >= 768) {
+    // Below 768px the hero is a tall stack, so its parts stay put. Turning a phone crosses that width, both ways.
+    const wide = gsap.matchMedia(root);
+    wide.add("(min-width: 768px)", () => {
       gsap.to("[data-hero-copy]", { yPercent: -14, opacity: 0, ease: "none", scrollTrigger: { ...hero, end: "bottom 55%", scrub: true } });
       gsap.to("[data-hero-foot]", { y: -28, opacity: 0, ease: "none", scrollTrigger: { ...hero, end: "bottom 72%", scrub: true } });
       gsap.to("[data-hero-stage]", { yPercent: 14, ease: "none", scrollTrigger: { ...hero, end: "bottom top", scrub: true } });
-    }
+      // GSAP takes over the object's own CSS translate and does not hand it back when it reverts.
+      return () => gsap.set("[data-hero-stage]", { clearProps: "all" });
+    });
 
     // Headings rise line by line from behind their own baseline.
     gsap.utils.toArray<HTMLElement>("[data-split]").forEach((el) => {
@@ -195,6 +198,7 @@ export function Landing() {
     if (root.current) sized.observe(root.current);
 
     return () => {
+      wide.revert();
       clearTimeout(refresh);
       sized.disconnect();
       gsap.ticker.remove(raf);
@@ -303,7 +307,7 @@ function Hero({ live, share, scatter }: { live: Live; share: () => number; scatt
         <div data-hero-stage className="relative -mx-[4%] mt-4 h-[min(108vw,54svh)] w-[108%] md:absolute md:left-[74%] md:top-[45%] md:mx-0 md:mt-0 md:aspect-square md:h-[min(90svh,58vw)] md:w-auto md:-translate-x-1/2 md:-translate-y-1/2">
           <Sculpture share={share} turn={() => scatter.current * 0.3} className="absolute inset-0 size-full"
             label="The Flint emblem as a chrome instrument: two orbit rings about a four-point spark. The coral strip in the outer ring runs along the share of the option that is still a live claim; the periwinkle strip in the inner ring runs along the share unlocked to its writer." />
-          <div className="absolute inset-x-[4%] bottom-0 grid grid-cols-2 gap-px md:static md:block">
+          <div className="absolute inset-x-[4%] bottom-0 grid grid-cols-2 gap-px max-[359px]:grid-cols-[auto_1fr] md:static md:block">
             <Tag label="Still live" swatch="bg-coral" className="md:left-[62%] md:top-0 lg:left-[74%] lg:top-[5%] xl:left-[80%] xl:top-[9%]" leader="right-[calc(100%+10px)] w-[5vw]" style={i(8)}>
               {d ? <LiveNum dp={4} suffix="%" movingClass="text-haze" value={() => share() * 100} /> : "…"}
             </Tag>
@@ -706,7 +710,7 @@ function Proof({ live }: { live: Live }) {
                 <span className="block text-[clamp(3.5rem,6.6vw,7rem)] leading-none tracking-[-0.05em]">{c.figure}</span>
                 <span className="mt-3 block text-[15px] leading-snug">{c.caption}</span>
               </p>
-              <p className="mt-6 max-w-[40ch] text-pretty border-t border-dotted border-white/35 pt-4 text-sm leading-relaxed lg:min-h-[6.2em]">{c.body}</p>
+              <p className="mt-6 border-t border-dotted border-white/35 pt-4 text-sm leading-relaxed lg:min-h-[6.2em]"><span className="block max-w-[40ch] text-pretty">{c.body}</span></p>
               <Action href={c.href} className="mt-3 self-start">{c.link}</Action>
             </li>
           ))}
@@ -719,7 +723,7 @@ function Proof({ live }: { live: Live }) {
             </p>
             <Action href="/app/audit" tone="light" className="mt-6">{rows && shown && rows.length > shown.length ? `Audit all ${rows.length} vaults` : "Open the full audit"}</Action>
           </div>
-          <div data-reveal className="on-indigo bg-panel p-4 text-white lg:col-span-2 lg:p-6">
+          <div data-reveal className="on-indigo bg-panel min-w-0 p-4 text-white lg:col-span-2 lg:p-6">
           <div className="flex items-center justify-between gap-4 border-b border-dotted border-white/25 pb-4">
             <p className={cx(LABEL, "text-ice")}>Vaults</p>
             <p className={cx(LABEL, "text-haze")}><LiveText value={() => (rows?.[0] ? `Read ${ago(elapsed(rows[0], live.at))}` : "Reading Testnet")} /></p>
@@ -727,8 +731,8 @@ function Proof({ live }: { live: Live }) {
           <table className="w-full border-collapse text-sm">
             <thead>
               <tr className={cx(LABEL, "text-haze")}>
-                <th scope="col" className="py-3.5 pr-4 text-left font-medium">Option</th>
-                <th scope="col" className="py-3.5 pr-4 text-right font-medium">In the vault</th>
+                <th scope="col" className="py-3.5 pr-4 text-left font-medium max-sm:pr-2">Option</th>
+                <th scope="col" className="whitespace-nowrap py-3.5 pr-4 text-right font-medium max-sm:pr-3">In the vault</th>
                 <th scope="col" className="py-3.5 text-right font-medium sm:pr-6">Coverage</th>
                 <th scope="col" className="py-3.5 text-left font-medium max-sm:hidden">Status</th>
               </tr>
@@ -736,12 +740,12 @@ function Proof({ live }: { live: Live }) {
             <tbody>
               {(shown ?? Array.from<undefined>({ length: 4 })).map((r, n) => (
                 <tr key={r?.id ?? n} className={cx("border-t border-dotted border-white/20", r && "enter")} style={i(n)}>
-                  <th scope="row" className="py-3.5 pr-4 text-left font-normal">
+                  <th scope="row" className="py-3.5 pr-4 text-left font-normal max-sm:pr-2">
                     <span className="text-[15px] font-medium">{r ? seriesName(r) : "…"}</span>
-                    <span className="mt-1.5 block text-xs text-haze">{r ? `#${r.id} · halves every ${halfLifeWords(r.halfLifeSec)}` : " "}</span>
-                    {r && <span className="mt-1.5 flex items-center gap-2 text-xs text-ice sm:hidden"><span className={cx("size-[7px]", STATUS[r.status][0])} />{STATUS[r.status][1]}</span>}
+                    <span className="mt-1.5 block text-xs text-haze">{r ? <>#{r.id} · <span className="min-[390px]:whitespace-nowrap">halves every {halfLifeWords(r.halfLifeSec)}</span></> : " "}</span>
+                    {r && <span className="mt-1.5 flex items-center gap-2 text-xs text-ice min-[390px]:whitespace-nowrap sm:hidden"><span className={cx("size-[7px] shrink-0", STATUS[r.status][0])} />{STATUS[r.status][1]}</span>}
                   </th>
-                  <td className="num py-3.5 pr-4 text-right align-top text-ice">{r ? <>{num(r.vaultBalance)} <span className="text-haze">{r.collateral.symbol}</span></> : "…"}</td>
+                  <td className="num py-3.5 pr-4 min-[390px]:whitespace-nowrap text-right align-top text-ice max-sm:pr-3">{r ? <>{num(r.vaultBalance)} <span className="text-haze max-sm:mt-1.5 max-sm:block max-sm:text-xs">{r.collateral.symbol}</span></> : "…"}</td>
                   <td className="num py-3.5 text-right align-top sm:pr-6">{r ? pct(r.solvencyRatio) : "…"}</td>
                   <td className="py-3.5 align-top max-sm:hidden">
                     {r && <span className="inline-flex items-center gap-2 whitespace-nowrap text-[13px] text-ice"><span className={cx("size-[7px]", STATUS[r.status][0])} />{STATUS[r.status][1]}</span>}
@@ -831,7 +835,8 @@ function Big({ value }: { value: () => number }) {
     return onFrame(paint);
   }, []);
   return (
-    <span className="tracking-[-0.04em]">
+    // The margin gives back the tracking after the last glyph, so the sign ends on the column's edge.
+    <span className="mr-[0.04em] tracking-[-0.04em]">
       <span ref={whole} className="tabular-nums" />.<span ref={part} className="tabular-nums text-white/45" />%
     </span>
   );
@@ -853,7 +858,7 @@ function Footer({ live, share }: { live: Live; share: () => number }) {
           <h2 className={H2}>Still halving.</h2>
           <Action href={d ? `/app/trade?series=${d.id}` : "/app"} solid big>{d ? "Trade this option" : "Open the app"}</Action>
         </div>
-        <dl data-reveal className="mt-10 flex items-end justify-between gap-4 text-[clamp(2rem,7.2vw,6.75rem)] leading-[0.9] lg:mt-14">
+        <dl data-reveal className="mt-10 flex items-end justify-between gap-4 text-[clamp(min(2rem,9vw),7.2vw,6.75rem)] leading-[0.9] lg:mt-14">
           <div>
             <dt className={cx(LABEL, "flex items-center gap-2 text-ice")}><span aria-hidden="true" className="size-[7px] bg-coral" />Still live</dt>
             <dd className="mt-3 lg:mt-5">{d ? <Big value={() => share() * 100} /> : "…"}</dd>
@@ -878,7 +883,7 @@ function Footer({ live, share }: { live: Live; share: () => number }) {
 
         <div className="mt-20 grid gap-x-7 gap-y-12 border-t border-dotted border-white/25 pt-8 lg:mt-28 lg:grid-cols-3">
           <div data-reveal>
-            <Image src={LOGO.dark} alt="Flint Protocol" width={1600} height={480} sizes="140px" className="-ml-[22px] h-10 w-auto" />
+            <Image src={LOGO.dark} alt="Flint Protocol" width={1600} height={480} sizes="140px" className="-ml-[22px] -mt-3.5 h-10 w-auto" />
             <p className="mt-4 max-w-[23em] text-[17px] leading-snug text-ice">Liquidation-free perpetual options for Stellar RWAs. 100% physically backed, zero margin, zero oracle settlement risk.</p>
           </div>
           <nav data-reveal aria-label="Terminal">

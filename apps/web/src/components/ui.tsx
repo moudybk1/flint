@@ -86,7 +86,7 @@ const DOT = { ok: "bg-ok", warn: "bg-warn", alert: "bg-alert", neutral: "bg-mute
 
 export function Badge({ tone = "neutral", children, className }: { tone?: keyof typeof TONE; children: ReactNode; className?: string }) {
   return (
-    <span className={cx("inline-flex h-6 items-center gap-1.5 whitespace-nowrap border px-2 text-xs font-medium", TONE[tone], className)}>
+    <span className={cx("inline-flex h-6 items-center gap-1.5 whitespace-nowrap border px-2 font-sans text-xs font-medium", TONE[tone], className)}>
       <span className={cx("size-1.5", DOT[tone])} aria-hidden="true" />
       {children}
     </span>
@@ -154,7 +154,7 @@ export function Row({ label, children, hint }: { label: ReactNode; children: Rea
         {label}
         {hint && <span className="block text-xs text-muted">{hint}</span>}
       </dt>
-      <dd className="num text-right text-sm">{children}</dd>
+      <dd className="num whitespace-nowrap text-right text-sm">{children}</dd>
     </div>
   );
 }
@@ -212,7 +212,7 @@ export function Field({ label, unit, hint, error, onChange, onMax, id, className
       <div className="mb-1.5 flex items-baseline justify-between">
         <label htmlFor={id} className="text-[13px] font-medium">{label}</label>
         {onMax && (
-          <button type="button" onClick={onMax} className="text-xs font-semibold text-royal underline decoration-line hover:decoration-peri">
+          <button type="button" onClick={onMax} className="-m-1.5 p-1.5 text-xs font-semibold text-royal underline decoration-line hover:decoration-peri">
             Use max
           </button>
         )}
@@ -221,7 +221,7 @@ export function Field({ label, unit, hint, error, onChange, onMax, id, className
         error ? "border-alert" : "border-line")}>
         <input id={id} inputMode="decimal" autoComplete="off" aria-invalid={error ? true : undefined} aria-describedby={describedBy}
           onChange={(e) => onChange(e.target.value)}
-          className="num h-full min-w-0 flex-1 bg-transparent px-3 text-right text-[15px] outline-none placeholder:text-muted" {...props} />
+          className="num h-full w-0 flex-1 bg-transparent px-3 text-right text-[15px] outline-none placeholder:text-muted" {...props} />
         {unit && <span className="border-l border-line px-3 text-[13px] font-medium text-muted">{unit}</span>}
       </div>
       {error ? (

@@ -35,6 +35,19 @@ assert.equal((await call("getLedgerEntries", lost, json({}, 502), json({}, 429),
 assert.equal((await call("sendTransaction", busy, ok)).requests, 2);
 assert.equal((await call("sendTransaction", lost, ok)).requests, 1);
 
+// A node that takes the request and never answers counts as lost, not as something to wait for.
+assert.ok(server.httpClient.defaults.timeout, "requests need a time limit");
+server.httpClient.defaults.timeout = 50;
+const answering = globalThis.fetch;
+let asked = 0;
+globalThis.fetch = (_, init) => asked++ ? Promise.resolve(ok()) : new Promise((_, no) => {
+  const open = setTimeout(() => no(new Error("the time limit was ignored")), 2_000); // Holds the process open, as a socket would.
+  init!.signal!.addEventListener("abort", () => (clearTimeout(open), no(init!.signal!.reason)));
+});
+await server.httpClient.post(server.serverURL.toString(), { jsonrpc: "2.0", id: 1, method: "getLedgerEntries" });
+assert.equal(asked, 2);
+globalThis.fetch = answering;
+
 // Any other error is an answer, not a refusal.
 assert.equal((await call("simulateTransaction", json({ jsonrpc: "2.0", id: 1, error: { code: -32602, message: "invalid" } }))).requests, 1);
 
