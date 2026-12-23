@@ -64,6 +64,9 @@ const INSTRUCTION_LEEWAY = 3_000_000;
 const SPARE_ORDERS = 20;
 /** Bytes one earlier listing adds to what this one writes: its order (named here, so counted) and its place in the series' list. */
 const ORDER_BYTES = 480;
+/** The same for a new series: numbers it may still take if others open one first, and the size of one. */
+const SPARE_SERIES = 5;
+const SERIES_BYTES = 1_800;
 /** Max inclusion fee per transaction, in stroops (0.01 XLM). */
 const MAX_INCLUSION_FEE = "100000";
 
@@ -203,6 +206,28 @@ const spareOrders = (orderId: bigint): MayTouch => ({
   writeBytes: SPARE_ORDERS * ORDER_BYTES,
 });
 
+/** The series numbers after `seriesId`, for a new series that is overtaken by others. */
+const spareSeries = (seriesId: bigint): MayTouch => ({
+  write: Array.from({ length: SPARE_SERIES }, (_, n) => entry(CONTRACTS.market, xdr.ScVal.scvVec([arg.symbol("Series"), arg.u64(seriesId + BigInt(n + 1))]))),
+  writeBytes: SPARE_SERIES * SERIES_BYTES,
+});
+
+let adapterReads: Promise<xdr.LedgerKey[]> | undefined;
+/**
+ * What reading the yield adapter touches. A call simulated in the same second as the series' last
+ * settlement skips the adapter, and executes a ledger later, when it is read. Looked up once; without
+ * an answer the call goes out as it was simulated.
+ */
+// ponytail: knows the deployed adapter only. A series opened with another one still fails in that second.
+const readsOfAdapter = () =>
+  (adapterReads ??= server.simulateTransaction(invocation(new Account(READ_SOURCE, "0"), CONTRACTS.yieldAdapter, "share_price", [])).then((sim) => {
+    if (rpc.Api.isSimulationError(sim)) throw new Error(sim.error);
+    return sim.transactionData.getReadOnly();
+  })).catch(() => {
+    adapterReads = undefined;
+    return [];
+  });
+
 /**
  * What the market needs to pay `to` in each of `tokens`, whether or not anything is due yet: every entry
  * an empty payment touches (which ones depends on the token) plus the market's own reserve count.
@@ -251,10 +276,11 @@ export async function invoke<T = unknown>(
 ): Promise<Receipt<T>> {
   const account = await server.getAccount(signer.address);
   const raw = invocation(account, contractId, method, args);
-  const sim = await server.simulateTransaction(raw, { cpuInstructions: INSTRUCTION_LEEWAY });
+  const settles = contractId === CONTRACTS.market || contractId === CONTRACTS.book;
+  const [sim, adapter] = await Promise.all([server.simulateTransaction(raw, { cpuInstructions: INSTRUCTION_LEEWAY }), settles ? readsOfAdapter() : []]);
   if (rpc.Api.isSimulationError(sim)) throw new NothingTaken(explain(sim.error));
-  const extra = mayTouch && sim.result && mayTouch(scValToNative(sim.result.retval) as T);
-  if (extra) widen(sim.transactionData, extra);
+  const extra = (mayTouch && sim.result && mayTouch(scValToNative(sim.result.retval) as T)) || { write: [], writeBytes: 0 };
+  if (settles) widen(sim.transactionData, { ...extra, read: [...(extra.read ?? []), ...adapter] });
   const prepared = rpc.assembleTransaction(raw, sim).build();
 
   const signed = TransactionBuilder.fromXDR(await signer.sign(prepared.toXDR()), NETWORK_PASSPHRASE) as Transaction;
@@ -438,7 +464,7 @@ export const actions = {
       arg.bool(isCall),
       arg.u64(halfLifeSec),
       arg.none(),
-    ]),
+    ], spareSeries),
   /** Lock collateral and keep the options (no listing). */
   mint: (s: Signer, seriesId: number, collateral: bigint) =>
     invoke<[bigint, bigint]>(s, market, "mint_option", [arg.address(s.address), arg.u64(seriesId), arg.i128(collateral)]),
