@@ -447,7 +447,7 @@ function WriteTicket({ s, disabled, frame }: { s: SeriesView; disabled: boolean;
   if (amount !== "" && !collateral) amountError = "Enter an amount such as 1.5 (up to 7 decimals).";
   else if (collateral && balance && collateral > balance) amountError = `You hold ${trim(toNumber(balance), 4)} ${s.collateral.symbol}.`;
   let priceError: string | null = null;
-  if (price !== "" && !ask) priceError = "Enter a price such as 20.";
+  if (price !== "" && !ask) priceError = "Enter a price such as 20.5.";
   else if (collateral && ask && proceeds < MIN_NOTIONAL) priceError = `The listing must be worth at least 1 ${s.quote.symbol}.`;
   const ready = !!collateral && !!ask && !amountError && !priceError;
 

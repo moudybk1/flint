@@ -6,9 +6,16 @@ export const UNIT = 10_000_000n;
 
 export const toNumber = (v: bigint | string | number, decimals = DECIMALS) => Number(v) / 10 ** decimals;
 
-/** Parses what a person typed ("1.5") into smallest units. `null` when it is not a positive amount. */
+/**
+ * Parses what a person typed ("1.5" or "1,5") into smallest units. `null` when it is not a positive amount,
+ * or when it could be two: "1,234" is a thousand to some and one and a bit to others.
+ */
 export function toUnits(input: string, decimals = DECIMALS): bigint | null {
-  const text = input.trim().replace(/,/g, "");
+  let text = input.trim();
+  if (/^\d{1,3}(,\d{3})+\.\d*$|^\d{1,3}(,\d{3}){2,}$/.test(text)) text = text.replace(/,/g, ""); // 1,234.5 or 1,234,567
+  else if (/^\d{1,3}(\.\d{3})+,\d*$/.test(text)) text = text.replace(/\./g, "").replace(",", "."); // 1.234,5
+  else if (/^[1-9]\d{0,2},\d{3}$/.test(text)) return null;
+  else text = text.replace(",", ".");
   if (!/^\d*\.?\d*$/.test(text) || text === "" || text === ".") return null;
   const [whole, frac = ""] = text.split(".");
   if (frac.length > decimals) return null;
@@ -61,7 +68,15 @@ if (typeof window === "undefined" && process.argv?.[1] && import.meta.url === `f
   };
   eq(toUnits("1.5"), 15_000_000n);
   eq(toUnits("0.0000001"), 1n);
-  eq(toUnits("1,000"), 10_000_000_000n);
+  eq(toUnits("0,5"), 5_000_000n);
+  eq(toUnits("0,500"), 5_000_000n);
+  eq(toUnits("1200,5"), 12_005_000_000n);
+  eq(toUnits("1.200,5"), 12_005_000_000n);
+  eq(toUnits("1,200.5"), 12_005_000_000n);
+  eq(toUnits("1,000,000"), 10_000_000_000_000n);
+  eq(toUnits("1,000"), null); // a thousand or one: ask, never guess
+  eq(toUnits("1,2,3"), null);
+  eq(toUnits(","), null);
   eq(toUnits("0.00000001"), null); // more precision than the token has
   eq(toUnits("0"), null);
   eq(toUnits("-1"), null);

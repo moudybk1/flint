@@ -26,7 +26,11 @@ type Terminal = {
   /** The guided demo can be put away; the footer brings it back. */
   demoHidden: boolean;
   setDemoHidden: (hidden: boolean) => void;
+  /** Kept here, above the screens: a step may land after the visitor has moved on to another one. */
+  progress: { flags: DemoFlags; setFlags: (flags: DemoFlags) => void; loaded: boolean };
 };
+/** `at` is when the last position was opened, on the page's own clock. */
+type DemoFlags = { wrote?: number; reclaimed?: boolean; bought?: number; exercised?: boolean; at?: number };
 const TerminalCtx = createContext<Terminal | null>(null);
 
 export function useTerminal() {
@@ -51,9 +55,10 @@ function Shell({ children }: { children: ReactNode }) {
   const guard = useApi<GuardView>("/api/v1/oracles/guard", 10_000);
   const portfolio = useApi<Portfolio>(wallet ? `/api/v1/portfolio/${wallet.address}` : null, 5_000);
   const [demoHidden, setDemoHidden] = useStored<boolean>("flint.demo.hidden", false);
+  const [flags, setFlags, loaded] = useStored<DemoFlags>(wallet ? `flint.demo.${wallet.address}` : null, {});
   const value = useMemo<Terminal>(
-    () => ({ series, guard, portfolio, demo: series.data?.series.find((s) => s.demo), demoHidden, setDemoHidden }),
-    [series, guard, portfolio, demoHidden, setDemoHidden],
+    () => ({ series, guard, portfolio, demo: series.data?.series.find((s) => s.demo), demoHidden, setDemoHidden, progress: { flags, setFlags, loaded } }),
+    [series, guard, portfolio, demoHidden, setDemoHidden, flags, setFlags, loaded],
   );
 
   return (
@@ -293,7 +298,7 @@ export function StartButton() {
 
 // --- Guided demo ------------------------------------------------------------------
 
-type DemoFlags = { wrote?: number; reclaimed?: boolean; bought?: number; exercised?: boolean };
+const clock = (now = performance.now()) => performance.timeOrigin + now;
 const WRITE = { collateral: 1n * UNIT, price: toUnits("20")!, ttlSec: 3_600 };
 const BUY_QTY = UNIT / 2n;
 // The same words whatever the size: the size follows the book while a purchase is pending.
@@ -302,25 +307,33 @@ const BUY = "Buy options";
 function DemoGuide() {
   const { wallet } = useWallet();
   const { run, pending } = useTx();
-  const { portfolio, demo, series, demoHidden, setDemoHidden } = useTerminal();
+  const { portfolio, demo, series, demoHidden, setDemoHidden, progress: { flags, setFlags, loaded } } = useTerminal();
   const { ready } = useWallet();
   const path = usePathname();
-  const [flags, setFlags, flagsLoaded] = useStored<DemoFlags>(wallet ? `flint.demo.${wallet.address}` : null, {});
 
   const p = portfolio.data;
   const funded = !!p && p.balances.some((b) => (b.token.symbol === "tJQQQ" || b.token.symbol === "tUSDC") && b.amount > 0);
   // The faucet has paid but the portfolio read has not caught up: move on, so step one cannot be clicked twice.
   const [paid, setPaid] = useState(false);
-  const done = [funded || paid || !!flags.wrote, !!flags.wrote, !!flags.reclaimed, !!flags.exercised];
-  // Until the wallet and its saved progress are known, no step is offered: avoids a flash of step one.
-  const known = ready && flagsLoaded && (!wallet || !!p || !!portfolio.error);
-  const current = known ? done.indexOf(false) : -2;
-
   const written = p?.positions.find((x) => x.seriesId === flags.wrote);
   const bought = p?.positions.find((x) => x.seriesId === flags.bought);
   const boughtSeries = series.data?.series.find((s) => s.id === flags.bought);
+  // The balance keeps decaying until the transaction lands, so ask for what will still be there.
+  const exercisable = bought && boughtSeries ? sizeForExecution(BigInt(bought.raw.activeLong), boughtSeries.halfLifeSec) : 0n;
+  // Saved progress can outlive its position. A written one only disappears once everything was reclaimed,
+  // on Portfolio for one. Bought options decay to nothing or are exercised there: the step starts again.
+  // A portfolio read before the position was opened says nothing about it yet.
+  const caughtUp = !!p && !!series.data && clock(portfolio.at) > (flags.at ?? 0);
+  const reclaimed = !!flags.reclaimed || (!!flags.wrote && !written && caughtUp);
+  const lost = !!flags.bought && !exercisable && caughtUp;
+  const holding = !!flags.bought && !lost;
+  const done = [funded || paid || !!flags.wrote, !!flags.wrote, reclaimed, !!flags.exercised];
+  // Until the wallet and its saved progress are known, no step is offered: avoids a flash of step one.
+  const known = ready && loaded && (!wallet || !!p || !!portfolio.error);
+  const current = known ? done.indexOf(false) : -2;
+
   // Only needed while step four is waiting for a purchase.
-  const book = useApi<OrderbookView>(current === 3 && !flags.bought && demo ? `/api/v1/series/${demo.id}/orderbook` : null, 5_000);
+  const book = useApi<OrderbookView>(current === 3 && !holding && demo ? `/api/v1/series/${demo.id}/orderbook` : null, 5_000);
   // Buy up to half an option from the cheapest ask that will still hold at least 2 tUSDC worth when the order lands. The next two stand by.
   const offers = (demo && book.data ? book.data.asks : [])
     .filter((a) => a.seller !== wallet?.address)
@@ -338,7 +351,7 @@ function DemoGuide() {
   const write = async () => {
     if (!demo) return;
     const ok = await run("Write a call", (s) => actions.mintAndAsk(s, demo.id, WRITE.collateral, WRITE.price, WRITE.ttlSec));
-    if (ok) setFlags({ ...flags, wrote: demo.id });
+    if (ok) setFlags({ ...flags, wrote: demo.id, at: clock() });
   };
   const reclaim = async () => {
     if (!flags.wrote) return;
@@ -348,13 +361,11 @@ function DemoGuide() {
   const buy = async () => {
     if (!demo || !offer) return;
     const ok = await run(BUY, (s) => actions.fillFirst(s, offers.map(({ ask, qty }) => ({ orderId: BigInt(ask.orderId), qty, maxQuote: (qty * BigInt(ask.raw.price)) / UNIT + 1n }))));
-    if (ok) setFlags({ ...flags, bought: demo.id });
+    if (ok) setFlags({ ...flags, bought: demo.id, at: clock() });
   };
   const exercise = async () => {
-    if (!bought || !boughtSeries) return;
-    // The balance keeps decaying until the transaction lands, so ask for what will still be there.
-    const amount = sizeForExecution(BigInt(bought.raw.activeLong), boughtSeries.halfLifeSec);
-    const ok = await run("Exercise", (s) => actions.exercise(s, boughtSeries.id, amount));
+    if (!boughtSeries || !exercisable) return;
+    const ok = await run("Exercise", (s) => actions.exercise(s, boughtSeries.id, exercisable));
     if (ok) setFlags({ ...flags, exercised: true });
   };
 
@@ -402,13 +413,13 @@ function DemoGuide() {
       short: "Exercise",
       title: "Buy and exercise",
       about: "Now the buyer’s side: pay the strike, receive tJQQQ.",
-      body: flags.bought && bought
+      body: holding && bought
         ? <>You hold <LiveNum dp={5} {...live} value={() => bought.activeLong * decayMultiplier(elapsed(portfolio.data!, portfolio.at), bought.halfLifeSec)} /> options. Exercising pays the strike and delivers tJQQQ from the vault.</>
         : offer && demo
-          ? <>Buys {buySize} options at {num(offer.ask.price)} tUSDC each. Next you exercise them: {trim(demo.strike, 2)} tUSDC in, 1 tJQQQ out, per option.</>
+          ? <>{lost && "You no longer hold the options you bought. "}Buys {buySize} options at {num(offer.ask.price)} tUSDC each. Next you exercise them: {trim(demo.strike, 2)} tUSDC in, 1 tJQQQ out, per option.</>
           : "Buys half an option, then exercises it for the real asset.",
-      action: flags.bought
-        ? <Button {...cta} busy={pending === "Exercise"} disabled={!!pending || !bought} onClick={exercise}>Exercise</Button>
+      action: holding
+        ? <Button {...cta} busy={pending === "Exercise"} disabled={!!pending || !exercisable} onClick={exercise}>Exercise</Button>
         : <Button {...cta} busy={pending === BUY} disabled={!!pending || !offer} onClick={buy}>{offer ? `Buy ${buySize} options` : book.data ? "Waiting for an ask" : "Reading the book"}</Button>,
     },
   ];

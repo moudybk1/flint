@@ -84,6 +84,12 @@ export const arg = {
 
 // --- Errors -----------------------------------------------------------------
 
+const TOKEN_ERRORS: Record<number, string> = {
+  2: "Not enough balance for that.",
+  3: "Token allowance too low.",
+  4: "The faucet only pays once every 5 minutes per address.",
+};
+/** Codes repeat between contracts, so each has its own table. */
 const ERRORS: Record<string, Record<number, string>> = {
   [CONTRACTS.market]: {
     1: "Not authorized for this action.",
@@ -111,25 +117,36 @@ const ERRORS: Record<string, Record<number, string>> = {
     8: "Nothing left to fill on that ask.",
     9: "The book for this series is full. Try again in a moment.",
   },
-};
-const TOKEN_ERRORS: Record<number, string> = {
-  2: "Not enough balance for that.",
-  3: "Token allowance too low.",
-  4: "The faucet only pays once every 5 minutes per address.",
+  [CONTRACTS.tJQQQ]: TOKEN_ERRORS,
+  [CONTRACTS.tUSDC]: TOKEN_ERRORS,
+  [CONTRACTS.tSAFO]: TOKEN_ERRORS,
+  [CONTRACTS.XLM]: { 10: "Not enough XLM for that. Some has to stay in the wallet for network fees and the account's minimum balance." },
 };
 
-/** Turns a simulation or submission failure into a sentence a person can act on. */
-export function explain(raw: unknown): string {
+/**
+ * The contract that refused a call. An error passes through every contract that was waiting for the answer,
+ * so it is the first to report `code` in the run of errors that ends the trace.
+ */
+function refusedBy(events: xdr.DiagnosticEvent[], code: number): string | undefined {
+  let id: string | undefined;
+  for (const { event } of [...events].reverse()) {
+    const [kind, err] = event.body.v0.topics;
+    const name = kind && scValToNative(kind);
+    if (name === "error" && event.contractId && err?.type === "scvError" && err.error.type === "sceContract" && err.error.contractCode === code) {
+      id = Address.contract(event.contractId.value).toString();
+    } else if (id && name !== "error" && name !== "log") break;
+  }
+  return id;
+}
+
+/** Turns a simulation or submission failure into a sentence a person can act on. `events` is the simulation's trace. */
+export function explain(raw: unknown, events: xdr.DiagnosticEvent[] = []): string {
   // The SDK throws the RPC's own error object, which is not an Error.
   const text = String((raw as { message?: unknown } | null)?.message ?? raw);
   const code = /Error\(Contract, #(\d+)\)/.exec(text);
   if (code) {
     const n = Number(code[1]);
-    // The failing contract is the last one named before the error in the trace.
-    const culprit = Object.keys(ERRORS).find((id) => text.includes(id) && ERRORS[id][n]);
-    const failedIn = /failed.*?(C[A-Z2-7]{55})/s.exec(text)?.[1];
-    const table = (failedIn && ERRORS[failedIn]) || (culprit && ERRORS[culprit]);
-    return table?.[n] ?? TOKEN_ERRORS[n] ?? `The contract rejected this (code ${n}).`;
+    return ERRORS[refusedBy(events, n) ?? ""]?.[n] ?? `The contract rejected this (code ${n}).`;
   }
   if (/Error\(Auth,/.test(text)) {
     return "The signature no longer matches the transaction. Please try again.";
@@ -278,7 +295,7 @@ export async function invoke<T = unknown>(
   const raw = invocation(account, contractId, method, args);
   const settles = contractId === CONTRACTS.market || contractId === CONTRACTS.book;
   const [sim, adapter] = await Promise.all([server.simulateTransaction(raw, { cpuInstructions: INSTRUCTION_LEEWAY }), settles ? readsOfAdapter() : []]);
-  if (rpc.Api.isSimulationError(sim)) throw new NothingTaken(explain(sim.error));
+  if (rpc.Api.isSimulationError(sim)) throw new NothingTaken(explain(sim.error, sim.events));
   const extra = (mayTouch && sim.result && mayTouch(scValToNative(sim.result.retval) as T)) || { write: [], writeBytes: 0 };
   if (settles) widen(sim.transactionData, { ...extra, read: [...(extra.read ?? []), ...adapter] });
   const prepared = rpc.assembleTransaction(raw, sim).build();
