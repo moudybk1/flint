@@ -122,7 +122,8 @@ export type Position = {
 export type PortfolioView = Stamp & {
   address: string;
   exists: boolean;
-  balances: { token: TokenInfo; amount: number }[];
+  /** `spendable` is less than `amount` for XLM only: some of it has to stay in the account. */
+  balances: { token: TokenInfo; amount: number; spendable: number }[];
   positions: Position[];
   asks: (AskRow & { seriesId: number; ticker: string; halfLifeSec: number })[];
 };

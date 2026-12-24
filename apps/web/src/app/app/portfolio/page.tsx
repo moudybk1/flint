@@ -206,12 +206,12 @@ function LongRow({ pos, s, p, since }: { pos: Position; s?: SeriesView; p: Portf
   const pays = s && units ? (s.isCall ? (units * strike) / UNIT : units) : 0n;
   const payToken = s ? (s.isCall ? s.quote : s.base) : undefined;
   const gets = s && units ? toNumber(s.isCall ? units : (units * strike) / UNIT) * s.collateralFactor : 0;
-  const balance = p.balances.find((b) => b.token.id === payToken?.id)?.amount ?? 0;
+  const balance = p.balances.find((b) => b.token.id === payToken?.id)?.spendable ?? 0;
 
   let error: string | null = null;
   if (qty !== "" && !units) error = "Enter a quantity such as 0.5.";
   else if (units && units > max) error = `At most ${trim(toNumber(max), 5)} will still be alive when this lands.`;
-  else if (units && toNumber(pays) > balance) error = `Exercising costs ${num(toNumber(pays))} ${payToken?.symbol}; you hold ${num(balance)}.`;
+  else if (units && toNumber(pays) > balance) error = `Exercising costs ${num(toNumber(pays))} ${payToken?.symbol}; you can spend ${num(balance)}.`;
 
   const submit = async () => {
     if (!units || error || !s) return;

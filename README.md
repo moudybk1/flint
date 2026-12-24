@@ -52,7 +52,7 @@ To connect Varial (formerly Freighter), xBull, Albedo, LOBSTR, Rabet or Hana ins
 | `node scripts/faucet-load.ts 25` | Sends 25 new visitors to a running app's faucet at the same moment and checks on-chain that each was paid in both tokens. Takes the app's URL as a second argument. |
 | `node scripts/demo-load.ts 16` | Sixteen fresh accounts run the guided demo's steps on one series at the same moments, buying in pairs from one ask that has enough for one; everyone has to get through every step, and the book may not offer more than its sellers hold afterwards. |
 | `node scripts/check-in-flight.ts` | Buys on the weekly series right after another transaction there, and opens three series at the same moment: neither may fail because of what others did in between. Takes about a minute. |
-| `node scripts/check-errors.ts` | Makes the live contracts refuse ten calls and checks that each refusal reads as the right sentence. Takes about twenty seconds. |
+| `node scripts/check-errors.ts` | Makes the live contracts refuse ten calls and checks that each refusal reads as the right sentence, then locks the most XLM the app offers to lock. Takes about half a minute. |
 | `node scripts/check-rpc-retry.ts` | Offline self-check: requests the RPC turns away are asked again, and a transaction that may have landed is not sent twice. |
 | `pnpm indexer` | Keeps the SQLite index (snapshots, oracle ticks, events) current without a browser open. `pnpm indexer --once` runs a single pass. |
 | `pnpm contracts:test` | 24 contract tests, including the clawback path, 10,000 decay samples against floating point, and a solvency fuzz of 10,400 random operations over 26 seeds with every invariant checked after each. Takes about a minute. |

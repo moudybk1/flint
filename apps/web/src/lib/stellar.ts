@@ -69,6 +69,10 @@ const SPARE_SERIES = 5;
 const SERIES_BYTES = 1_800;
 /** Max inclusion fee per transaction, in stroops (0.01 XLM). */
 const MAX_INCLUSION_FEE = "100000";
+/** XLM left alone when a wallet uses all it can, for this call's fee and the ones after it. 5 XLM: a call takes 0.05 to 0.3, and Testnet's rent moves several-fold. */
+const FEE_RESERVE = 50_000_000n;
+/** What the network makes an account keep: two of these, and one for each trustline, offer, signer or data entry. */
+const BASE_RESERVE = 5_000_000n;
 
 // --- ScVal encoding ---------------------------------------------------------
 
@@ -466,6 +470,15 @@ export const flint = {
   guardAssets: () => read<string[]>(oracleGuard, "list_assets"),
   guard: (symbol: string) => read<GuardReport>(oracleGuard, "get_report", arg.symbol(symbol)),
   balance: (tokenId: string, address: string) => readOr<bigint>(0n, tokenId, "balance", arg.address(address)),
+  /** The XLM a wallet can part with: never the whole balance. Throws when there is no such account. */
+  spendableXlm: async (address: string) => {
+    const { balance, numSubEntries, ext } = await server.getAccountEntry(address);
+    const v1 = ext.type === "v1" ? ext.v1 : undefined;
+    const sponsor = v1?.ext.type === "v2" ? v1.ext.v2 : undefined;
+    const entries = 2 + numSubEntries + (sponsor?.numSponsoring ?? 0) - (sponsor?.numSponsored ?? 0);
+    const left = balance - (v1?.liabilities.selling ?? 0n) - BigInt(entries) * BASE_RESERVE - FEE_RESERVE;
+    return left > 0n ? left : 0n;
+  },
 };
 
 // --- Flint actions ----------------------------------------------------------------

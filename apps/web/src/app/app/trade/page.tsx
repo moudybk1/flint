@@ -68,10 +68,17 @@ function Trade() {
   const s = all?.find((x) => x.id === wanted) ?? all?.find((x) => x.id === opened.current);
   const book = useApi<OrderbookView>(s ? `/api/v1/series/${s.id}/orderbook` : null, 4_000);
   const [tab, setTab] = useState<Side>(params.get("side") === "write" ? "write" : "buy");
-  const [askId, setAskId] = useState<string | null>(null);
+  const [pick, setPick] = useState<{ series: number; order: string } | null>(null);
+  const { wallet } = useWallet();
 
   if (!s || !all) return LOADING;
   const paused = s.status === "clawback_paused";
+  // Opens on the cheapest offer and stays on it. When it is gone the ticket says so: the next one may cost more.
+  const offers = book.data?.asks.filter((a) => a.seller !== wallet?.address && fillable(a, s)) ?? [];
+  const askId = pick?.series === s.id ? pick.order : null;
+  const onPick = (order: string) => setPick({ series: s.id, order });
+  const own = book.data?.asks.some((a) => a.orderId === askId && a.seller === wallet?.address);
+  if (offers[0] && (askId === null || own)) onPick(offers[0].orderId);
 
   /** The ticket's frame: which side, which option, then the side's own form. */
   const ticket = (form: ReactNode) => (
@@ -91,7 +98,7 @@ function Trade() {
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="flex flex-col gap-4 p-5">
         <div>
           <label htmlFor="series" className="mb-1.5 block text-[13px] font-medium">Option, and how often it halves</label>
-          <select id="series" value={s.id} onChange={(e) => { setAskId(null); router.replace(`/app/trade?series=${e.target.value}${tab === "write" ? "&side=write" : ""}`, { scroll: false }); }}
+          <select id="series" value={s.id} onChange={(e) => router.replace(`/app/trade?series=${e.target.value}${tab === "write" ? "&side=write" : ""}`, { scroll: false })}
             className="h-11 w-full rounded-sm border border-line bg-white px-3 text-sm font-semibold transition-colors duration-150 hover:border-peri">
             {([["For sale now", true], ["Nothing for sale yet", false]] as const).map(([label, sold]) => {
               const group = all.filter((x) => (!x.retired || x.id === s.id) && x.askCount > 0 === sold);
@@ -133,9 +140,9 @@ function Trade() {
 
       <div className={COLUMNS}>
         {tab === "buy"
-          ? <BuyTicket key={s.id} s={s} book={book} askId={askId} disabled={paused} frame={ticket} onWrite={() => setTab("write")} />
+          ? <BuyTicket key={s.id} s={s} offers={book.data && offers} askId={askId} disabled={paused} frame={ticket} onPick={onPick} onWrite={() => setTab("write")} />
           : <WriteTicket key={s.id} s={s} disabled={s.status !== "active"} frame={ticket} />}
-        <OrderBook s={s} book={book} askId={tab === "buy" ? askId : null} buying={tab === "buy"} onPick={(id) => { setAskId(id); setTab("buy"); }} />
+        <OrderBook s={s} book={book} askId={askId} buying={tab === "buy"} onPick={onPick} />
       </div>
     </Screen>
   );
@@ -148,7 +155,6 @@ function OrderBook({ s, book, askId, buying, onPick }: { s: SeriesView; book: Lo
   const { run, pending } = useTx();
   const asks = book.data?.asks;
   const now = book.data ? book.data.asOf : 0;
-  const first = asks?.find((x) => x.seller !== wallet?.address && fillable(x, s))?.orderId;
 
   return (
     <Panel className={BOOK}>
@@ -170,7 +176,7 @@ function OrderBook({ s, book, askId, buying, onPick }: { s: SeriesView; book: Lo
             {asks.map((a) => {
               const mine = a.seller === wallet?.address;
               const open = buying && !mine && fillable(a, s);
-              const picked = open && (askId ?? first) === a.orderId;
+              const picked = open && askId === a.orderId;
               const live = () => a.qty * decayMultiplier(elapsed(book.data!, book.at), s.halfLifeSec);
               return (
                 <tr key={a.orderId} onClick={open ? () => onPick(a.orderId) : undefined}
@@ -306,9 +312,10 @@ function WriteNext({ s, collateral, proceeds, ttl }: { s: SeriesView; collateral
 
 // --- Tickets ----------------------------------------------------------------------
 
+/** What the wallet can spend of a token. */
 function useBalance(tokenId: string): bigint | null {
   const { portfolio } = useTerminal();
-  const amount = portfolio.data?.balances.find((b) => b.token.id === tokenId)?.amount;
+  const amount = portfolio.data?.balances.find((b) => b.token.id === tokenId)?.spendable;
   return amount === undefined ? null : BigInt(Math.round(amount * 1e7));
 }
 
@@ -344,27 +351,33 @@ const Total = ({ label, children }: { label: string; children: ReactNode }) => (
   </div>
 );
 
-function BuyTicket({ s, book, askId, disabled, frame, onWrite }: { s: SeriesView; book: Loaded<OrderbookView>; askId: string | null; disabled: boolean; frame: (form: ReactNode) => ReactNode; onWrite: () => void }) {
+/** `offers` are those this wallet can buy from, cheapest first; undefined until they are read. */
+function BuyTicket({ s, offers, askId, disabled, frame, onPick, onWrite }: { s: SeriesView; offers?: AskRow[]; askId: string | null; disabled: boolean; frame: (form: ReactNode) => ReactNode; onPick: (order: string) => void; onWrite: () => void }) {
   const id = useId();
-  const { wallet } = useWallet();
   const { run, pending } = useTx();
   const balance = useBalance(s.quote.id);
   // Untouched, the field follows a size that will still be on the picked offer. "max" follows the most that can be bought: a figure would be out of date within seconds.
   const [typed, setTyped] = useState<string | null>(null);
 
-  const asks = book.data?.asks.filter((a) => a.seller !== wallet?.address) ?? [];
-  const ask: AskRow | undefined = asks.find((a) => a.orderId === askId) ?? asks.find((a) => fillable(a, s)) ?? asks[0];
+  const ask = offers?.find((a) => a.orderId === askId);
+  const next = offers?.[0];
   if (!ask) {
     return (
       <>
-        {frame(!book.data ? <div aria-busy="true" aria-label="Loading the offers"><Skeleton className="h-56 w-full" /></div> : (
+        {frame(!offers ? <div aria-busy="true" aria-label="Loading the offers"><Skeleton className="h-56 w-full" /></div> : next ? (
+          <div role="status" className="border-t border-line pt-4">
+            <p className="text-sm font-semibold">This offer is gone</p>
+            <p className="mt-1.5 text-[13px] leading-relaxed text-muted">It was bought, cancelled or expired, or too little of it is left. Pick another seller from the list, or take the cheapest one.</p>
+            <Button variant="outline" className="mt-4" onClick={() => onPick(next.orderId)}>See the offer at {trim(next.price, 4)} {s.quote.symbol}</Button>
+          </div>
+        ) : (
           <div className="border-t border-line pt-4">
             <p className="text-sm font-semibold">Nothing to buy yet</p>
             <p className="mt-1.5 text-[13px] leading-relaxed text-muted">Nobody else is selling this option right now. Pick another one above, or write it yourself.</p>
             <Button variant="outline" className="mt-4" onClick={onWrite}>Write and earn instead</Button>
           </div>
         ))}
-        <BuyNext s={s} units={UNIT} price={null} />
+        <BuyNext s={s} units={UNIT} price={next ? next.price : null} />
       </>
     );
   }
@@ -386,7 +399,7 @@ function BuyTicket({ s, book, askId, disabled, frame, onWrite }: { s: SeriesView
   if (qty !== "" && !units) error = "Enter a quantity such as 0.5 (up to 7 decimals).";
   else if (units && units > available) error = `Only ${trim(toNumber(available), 4)} options will still be on this offer when your order lands.`;
   else if (units && cost < MIN_NOTIONAL) error = `Orders must be worth at least 1 ${s.quote.symbol}.`;
-  else if (units && balance && cost > balance) error = `That costs ${num(toNumber(cost))} ${s.quote.symbol}; you hold ${num(toNumber(balance))}.`;
+  else if (units && balance && cost > balance) error = `That costs ${num(toNumber(cost))} ${s.quote.symbol}; you can spend ${num(toNumber(balance))}.`;
 
   const submit = async () => {
     if (!units || error) return;
@@ -443,9 +456,10 @@ function WriteTicket({ s, disabled, frame }: { s: SeriesView; disabled: boolean;
   const options = collateral ? (s.isCall ? collateral : (collateral * UNIT) / strike) : 0n;
   const proceeds = ask ? (options * ask) / UNIT : 0n;
 
+  const kept = s.collateral.symbol === "XLM" ? ", since some has to stay in the wallet for fees" : "";
   let amountError: string | null = null;
   if (amount !== "" && !collateral) amountError = "Enter an amount such as 1.5 (up to 7 decimals).";
-  else if (collateral && balance && collateral > balance) amountError = `You hold ${trim(toNumber(balance), 4)} ${s.collateral.symbol}.`;
+  else if (collateral && balance && collateral > balance) amountError = `You can lock up to ${trim(toNumber(balance), 4)} ${s.collateral.symbol}${kept}.`;
   let priceError: string | null = null;
   if (price !== "" && !ask) priceError = "Enter a price such as 20.5.";
   else if (collateral && ask && proceeds < MIN_NOTIONAL) priceError = `The listing must be worth at least 1 ${s.quote.symbol}.`;
@@ -463,7 +477,7 @@ function WriteTicket({ s, disabled, frame }: { s: SeriesView; disabled: boolean;
         <form onSubmit={(e) => { e.preventDefault(); submit(); }} className="flex flex-col gap-4">
           <Field id={`${id}-amount`} label="Collateral to lock" unit={s.collateral.symbol} placeholder="0.0" value={amount} onChange={setAmount} error={amountError}
             onMax={balance ? () => setAmount(toInput(toNumber(balance))) : undefined}
-            hint={<>{balance !== null && <>You hold {trim(toNumber(balance), 4)} {s.collateral.symbol}. </>}{s.isCall ? "One option per " : `One option per ${trim(s.strike, 4)} `}{s.collateral.symbol}.</>} />
+            hint={<>{balance !== null && <>You can lock up to {trim(toNumber(balance), 4)} {s.collateral.symbol}. </>}{s.isCall ? "One option per " : `One option per ${trim(s.strike, 4)} `}{s.collateral.symbol}.</>} />
           <Field id={`${id}-price`} label="Price per option" unit={s.quote.symbol} placeholder="0.0" value={price} onChange={setPrice} error={priceError}
             hint={s.bestAsk === null ? "Nobody else is selling this one, so you set the price." : `The lowest price on offer is ${trim(s.bestAsk, 4)}.`} />
           <div>

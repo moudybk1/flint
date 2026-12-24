@@ -300,8 +300,8 @@ export function getPortfolio(address: string): Promise<PortfolioView> {
   return cached(`portfolio:${address}`, 3_000, async () => {
     const all = await listSeries();
     const tokens = [CONTRACTS.tJQQQ, CONTRACTS.tUSDC, CONTRACTS.XLM, CONTRACTS.tSAFO].map(token);
-    const [exists, balances, accounts] = await Promise.all([
-      server.getAccount(address).then(() => true, () => false),
+    const [xlm, balances, accounts] = await Promise.all([
+      flint.spendableXlm(address).catch(() => null),
       Promise.all(tokens.map((t) => flint.balance(t.id, address))),
       inBatches(all, RPC_BURST, (s) => cached(`account:${address}:${s.id}`, deadIds.has(s.id) ? 60_000 : 3_000, () => flint.account(address, s.id))),
     ]);
@@ -342,8 +342,8 @@ export function getPortfolio(address: string): Promise<PortfolioView> {
     return {
       ...stamp(asOf),
       address,
-      exists,
-      balances: tokens.map((t, i) => ({ token: t, amount: toNumber(balances[i], t.decimals) })),
+      exists: xlm !== null,
+      balances: tokens.map((t, i) => ({ token: t, amount: toNumber(balances[i], t.decimals), spendable: toNumber(t.id === CONTRACTS.XLM ? xlm ?? 0n : balances[i], t.decimals) })),
       positions,
       asks,
     };

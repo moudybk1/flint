@@ -1,6 +1,7 @@
 // What the contracts refuse must reach a person as the right sentence. Their error codes repeat, so this
-// asks the live contracts and checks which table each answer is read from. One faucet payment is real;
-// every other call is refused in simulation and never sent. About twenty seconds.
+// asks the live contracts and checks which table each answer is read from. Every one of these calls is
+// refused in simulation and never sent. Then the most XLM the app offers to lock has to be accepted.
+// About half a minute.
 //
 //   node scripts/check-errors.ts
 import assert from "node:assert/strict";
@@ -9,7 +10,7 @@ import { Keypair } from "@stellar/stellar-sdk";
 
 import { CONTRACTS, DEPLOYMENT } from "../apps/web/src/lib/deployment.ts";
 import { UNIT } from "../apps/web/src/lib/format.ts";
-import { actions, ensureFunded, keypairSigner, type Receipt } from "../apps/web/src/lib/stellar.ts";
+import { actions, arg, ensureFunded, flint, invoke, keypairSigner, type Receipt } from "../apps/web/src/lib/stellar.ts";
 
 const { weekly, xlm, drill } = DEPLOYMENT.series;
 const s = keypairSigner(Keypair.random());
@@ -33,4 +34,13 @@ for (const [what, call, expected] of cases) {
   assert.match(said, expected, what);
   console.log(`${what}: ${said}`);
 }
+
+// Most of it goes to another account first, so that the weekly XLM series does not grow by 10,000 with every run.
+const other = Keypair.random().publicKey();
+await ensureFunded(other);
+await invoke(s, CONTRACTS.XLM, "transfer", [arg.address(s.address), arg.address(other), arg.i128(9_980n * UNIT)]);
+const most = await flint.spendableXlm(s.address);
+assert.ok(most > 10n * UNIT && most < 20n * UNIT, `${most} is not what 20 XLM leaves to spend`);
+await actions.mint(s, xlm, most);
+console.log(`lock the most XLM on offer, ${Number(most) / 1e7} of 20: accepted`);
 console.log("errors ok");
