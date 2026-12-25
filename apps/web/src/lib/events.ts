@@ -24,6 +24,8 @@ export function describeEvent(e: ProtocolEvent, series: SeriesView[] = []): stri
       return `Bought ${optionCount(amount(d.active_filled))} for ${amount(d.quote_paid)} ${quote}`;
     case "ask_cancelled":
       return `Cancelled ask #${d.order_id}`;
+    case "ask_evicted":
+      return `Ask #${d.order_id} made way for another on a full book`;
     case "long_transferred":
       return `${optionCount(amount(d.active_amount))} changed hands`;
     case "option_exercised":

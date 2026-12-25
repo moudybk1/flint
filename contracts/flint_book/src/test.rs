@@ -7,7 +7,7 @@ use soroban_sdk::{
     Address, Env, IntoVal, String,
 };
 
-use crate::{BookError, FlintBook, FlintBookClient};
+use crate::{BookError, FlintBook, FlintBookClient, MAX_OPEN_PER_SERIES};
 
 const UNIT: i128 = 10_000_000;
 const STRIKE: i128 = 500 * UNIT;
@@ -29,6 +29,8 @@ struct Ctx {
 fn setup() -> Ctx {
     let env = Env::default();
     env.mock_all_auths();
+    // Filling a book takes more calls than the default budget of one test covers.
+    env.cost_estimate().budget().reset_unlimited();
     env.ledger().set_timestamp(1_797_552_000);
     let admin = Address::generate(&env);
     let token = |symbol: &str| {
@@ -184,6 +186,109 @@ fn asks_cancel_expire_and_respect_min_notional() {
         Err(Ok(BookError::OrderExpired))
     );
     assert_eq!(c.book.get_orders(&c.series).len(), 0);
+}
+
+#[test]
+fn only_held_options_can_be_listed() {
+    let c = setup();
+    let list = |who: &Address, qty: i128| {
+        c.book
+            .try_place_ask(who, &c.series, &qty, &PRICE, &600)
+            .map(|ok| ok.unwrap())
+    };
+    assert_eq!(list(&c.buyer, UNIT), Err(Ok(BookError::NotHeld)));
+    c.market.mint_option(&c.writer, &c.series, &(10 * UNIT));
+    assert_eq!(list(&c.writer, 10 * UNIT + 1), Err(Ok(BookError::NotHeld)));
+    assert!(list(&c.writer, 10 * UNIT).is_ok());
+}
+
+/// Found on Testnet: accounts without options filled the book of a series, and
+/// its writers could not sell. One batch of options passed from wallet to
+/// wallet does the same to a book that only looks when an ask is placed.
+#[test]
+fn full_book_drops_asks_nobody_can_fill() {
+    let c = setup();
+    c.market.mint_option(&c.writer, &c.series, &(10 * UNIT));
+    let batch = 2 * UNIT;
+    let mut holder = c.writer.clone();
+    let mut pass_and_list = || {
+        let next = Address::generate(&c.env);
+        c.market.transfer_long(&holder, &next, &c.series, &batch);
+        // Cheap, so that a lower price cannot be what clears it away.
+        let order = c
+            .book
+            .place_ask(&next, &c.series, &batch, &UNIT, &(30 * 86_400));
+        holder = next.clone();
+        (next, order)
+    };
+    let (first, dead) = pass_and_list();
+    for _ in 1..MAX_OPEN_PER_SERIES {
+        pass_and_list();
+    }
+    assert_eq!(c.book.get_orders(&c.series).len(), MAX_OPEN_PER_SERIES);
+
+    let (order, _) = c
+        .book
+        .mint_and_ask(&c.writer, &c.series, &(10 * UNIT), &PRICE, &3_600);
+    assert_eq!(c.book.get_order(&dead), None);
+    assert_eq!(
+        c.market
+            .get_long_allowance(&first, &c.book.address, &c.series)
+            .amount,
+        0
+    );
+    // Going on does not push the real ask out.
+    for _ in 0..2 * MAX_OPEN_PER_SERIES {
+        pass_and_list();
+    }
+    assert_eq!(
+        c.book
+            .fill_ask(&c.buyer, &order, &(10 * UNIT), &(120 * UNIT)),
+        (10 * UNIT, 120 * UNIT)
+    );
+}
+
+/// The same options, or options the book may not move, back one ask at most.
+#[test]
+fn full_book_counts_an_option_once() {
+    for revoked in [false, true] {
+        let c = setup();
+        let hoarder = Address::generate(&c.env);
+        c.base.mint(&hoarder, &(100 * UNIT));
+        c.market.mint_option(&hoarder, &c.series, &(100 * UNIT));
+        for _ in 0..MAX_OPEN_PER_SERIES {
+            let qty = if revoked { UNIT } else { 100 * UNIT };
+            c.book.place_ask(&hoarder, &c.series, &qty, &UNIT, &3_600);
+        }
+        if revoked {
+            c.market
+                .approve_long(&hoarder, &c.book.address, &c.series, &0, &0);
+        }
+        c.book
+            .mint_and_ask(&c.writer, &c.series, &UNIT, &PRICE, &3_600);
+    }
+}
+
+#[test]
+fn full_book_of_real_asks_keeps_the_cheapest() {
+    let c = setup();
+    c.market
+        .mint_option(&c.writer, &c.series, &(MAX_OPEN_PER_SERIES as i128 * UNIT));
+    let list = |price: i128| {
+        c.book
+            .try_place_ask(&c.writer, &c.series, &UNIT, &price, &3_600)
+            .map(|ok| ok.unwrap())
+    };
+    let dearest = list(3 * PRICE).unwrap();
+    for _ in 1..MAX_OPEN_PER_SERIES {
+        list(2 * PRICE).unwrap();
+    }
+    c.market.mint_option(&c.writer, &c.series, &UNIT);
+    assert_eq!(list(3 * PRICE), Err(Ok(BookError::BookFull)));
+    let cheap = list(PRICE).unwrap();
+    assert_eq!(c.book.get_order(&dearest), None);
+    assert!(c.book.get_order(&cheap).is_some());
+    assert_eq!(c.book.get_orders(&c.series).len(), MAX_OPEN_PER_SERIES);
 }
 
 /// Regression for a failure first seen on Testnet. A wallet signs the exact

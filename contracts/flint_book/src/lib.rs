@@ -11,13 +11,18 @@
 //! Decay is why the price is per active unit and is applied at fill time
 //! (SEC-07): the buyer pays for what the option is worth of at the ledger it
 //! fills in, never for a stale quantity captured when the ask was placed.
+//!
+//! The index of a series has a fixed number of places, and an ask costs its
+//! seller nothing to leave behind once the options behind it are gone. So only
+//! held options can be listed, and a full book gives the places of asks that
+//! nobody could fill to new ones (`make_room`).
 
 #[cfg(test)]
 mod test;
 
 use soroban_sdk::{
     contract, contractclient, contracterror, contractevent, contractimpl, contracttype,
-    token::TokenClient, Address, Env, Vec, U256,
+    token::TokenClient, Address, Env, Map, Vec, U256,
 };
 
 /// Fixed-point scale of `flint_market`'s decay factor.
@@ -26,6 +31,10 @@ pub const MIN_TTL_SEC: u64 = 60;
 pub const MAX_TTL_SEC: u64 = 30 * 86_400;
 /// Open asks tracked per series by the on-chain index.
 pub const MAX_OPEN_PER_SERIES: u32 = 64;
+/// Asks a full book looks at, and may drop, for one new ask. Each look is two
+/// calls to the market: six keep a listing under 35M instructions, all 64 would
+/// take over 100M.
+const CHECK_AT_ONCE: u32 = 6;
 
 const LEDGER_SEC: u64 = 5;
 const DAY_IN_LEDGERS: u32 = 17_280;
@@ -47,6 +56,7 @@ pub enum BookError {
     SlippageExceeded = 7,
     NothingToFill = 8,
     BookFull = 9,
+    NotHeld = 10,
 }
 
 #[contracttype]
@@ -115,6 +125,7 @@ pub struct AllowanceValue {
 pub trait Market {
     fn get_terms(env: Env, series_id: u64) -> SeriesTerms;
     fn get_active_long_balance(env: Env, holder: Address, series_id: u64) -> i128;
+    fn get_scaled_long_balance(env: Env, holder: Address, series_id: u64) -> i128;
     fn get_long_allowance(
         env: Env,
         owner: Address,
@@ -180,6 +191,16 @@ pub struct AskFilled {
     pub remaining_scaled: i128,
 }
 
+/// A full book dropped this ask to make room for another.
+#[contractevent]
+pub struct AskEvicted {
+    #[topic]
+    pub series_id: u64,
+    #[topic]
+    pub seller: Address,
+    pub order_id: u64,
+}
+
 #[contractevent]
 pub struct AskCancelled {
     #[topic]
@@ -235,14 +256,14 @@ fn save_open_ids(env: &Env, series_id: u64, ids: &Vec<u64>) {
         .extend_ttl(&key, BUMP_THRESHOLD, BUMP);
 }
 
-/// Drops ids whose order was filled, cancelled or has expired out of storage.
-fn prune(env: &Env, ids: &Vec<u64>) -> Vec<u64> {
+/// Open asks of a series: the filled, cancelled and expired ones drop out here.
+fn open_asks(env: &Env, series_id: u64) -> Vec<AskOrder> {
     let now = env.ledger().timestamp();
     let mut live = Vec::new(env);
-    for id in ids.iter() {
-        if let Some(o) = load_order(env, id) {
-            if o.expiry_ts > now {
-                live.push_back(id);
+    for id in open_ids(env, series_id).iter() {
+        if let Some(order) = load_order(env, id) {
+            if order.expiry_ts > now {
+                live.push_back(order);
             }
         }
     }
@@ -269,6 +290,66 @@ fn remove_order(env: &Env, market: &MarketClient, order: &AskOrder) {
             &order.allowance_left,
         );
     }
+}
+
+/// Makes room in a full book for an ask at `price`.
+///
+/// Looks at the asks at the head of the queue and drops all that can no longer
+/// deliver a minimum order: their options were sold, moved, exercised or have
+/// decayed, or the book may not move them any more. Options of a seller with
+/// several asks count once. Good asks go to the back, so the next call looks at
+/// others. If all of these were good, the dearest ask of the whole book gives
+/// way to a cheaper one.
+fn make_room(
+    env: &Env,
+    cfg: &BookConfig,
+    market: &MarketClient,
+    terms: &SeriesTerms,
+    asks: &mut Vec<AskOrder>,
+    price: i128,
+) -> Result<(), BookError> {
+    let me = env.current_contract_address();
+    let mut unspoken_for: Map<Address, i128> = Map::new(env);
+    let mut out: Vec<AskOrder> = Vec::new(env);
+    for _ in 0..CHECK_AT_ONCE {
+        let order = asks.pop_front_unchecked();
+        let (seller, series_id) = (&order.seller, &order.series_id);
+        let held = unspoken_for.get(seller.clone()).unwrap_or_else(|| {
+            let scaled = market.get_scaled_long_balance(seller, series_id);
+            active_of(env, scaled, terms.decay_factor)
+                .min(market.get_long_allowance(seller, &me, series_id).amount)
+        });
+        let backed = active_of(env, order.remaining_scaled, terms.decay_factor).min(held);
+        unspoken_for.set(seller.clone(), held - backed);
+        let worth = cost_of(env, backed, order.price_per_active_unit, terms.base_unit);
+        if worth < cfg.min_notional_quote {
+            out.push_back(order);
+        } else {
+            asks.push_back(order);
+        }
+    }
+    if out.is_empty() {
+        let (i, dearest) = asks
+            .iter()
+            .enumerate()
+            .max_by_key(|(_, order)| order.price_per_active_unit)
+            .unwrap();
+        if dearest.price_per_active_unit <= price {
+            return Err(BookError::BookFull);
+        }
+        asks.remove(i as u32);
+        out.push_back(dearest);
+    }
+    for order in out.iter() {
+        remove_order(env, market, &order);
+        AskEvicted {
+            series_id: order.series_id,
+            seller: order.seller,
+            order_id: order.order_id,
+        }
+        .publish(env);
+    }
+    Ok(())
 }
 
 /// Lists `active_long_qty` live options. `allowance` is the long allowance the
@@ -301,10 +382,13 @@ fn place(
     {
         return Err(BookError::BelowMinNotional);
     }
+    if market.get_active_long_balance(seller, &series_id) < active_long_qty {
+        return Err(BookError::NotHeld);
+    }
 
-    let mut ids = prune(env, &open_ids(env, series_id));
-    if ids.len() >= MAX_OPEN_PER_SERIES {
-        return Err(BookError::BookFull);
+    let mut asks = open_asks(env, series_id);
+    if asks.len() >= MAX_OPEN_PER_SERIES {
+        make_room(env, &cfg, &market, &terms, &mut asks, price_per_active_unit)?;
     }
 
     // The allowance lives exactly as long as the order, so an ask that is
@@ -341,6 +425,10 @@ fn place(
     env.storage()
         .temporary()
         .extend_ttl(&key, ttl_ledgers, ttl_ledgers);
+    let mut ids = Vec::new(env);
+    for ask in asks.iter() {
+        ids.push_back(ask.order_id);
+    }
     ids.push_back(order_id);
     save_open_ids(env, series_id, &ids);
 
@@ -539,8 +627,7 @@ impl FlintBook {
         let cfg = config(&env);
         let terms = MarketClient::new(&env, &cfg.market).get_terms(&series_id);
         let mut out = Vec::new(&env);
-        for id in prune(&env, &open_ids(&env, series_id)).iter() {
-            let order = load_order(&env, id).unwrap();
+        for order in open_asks(&env, series_id).iter() {
             let active_qty_now = active_of(&env, order.remaining_scaled, terms.decay_factor);
             out.push_back(AskView {
                 total_quote_now: cost_of(

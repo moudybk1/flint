@@ -55,7 +55,7 @@ To connect Varial (formerly Freighter), xBull, Albedo, LOBSTR, Rabet or Hana ins
 | `node scripts/check-errors.ts` | Makes the live contracts refuse ten calls and checks that each refusal reads as the right sentence, then locks the most XLM the app offers to lock. Takes about half a minute. |
 | `node scripts/check-rpc-retry.ts` | Offline self-check: requests the RPC turns away are asked again, and a transaction that may have landed is not sent twice. |
 | `pnpm indexer` | Keeps the SQLite index (snapshots, oracle ticks, events) current without a browser open. `pnpm indexer --once` runs a single pass. |
-| `pnpm contracts:test` | 24 contract tests, including the clawback path, 10,000 decay samples against floating point, and a solvency fuzz of 10,400 random operations over 26 seeds with every invariant checked after each. Takes about a minute. |
+| `pnpm contracts:test` | 28 contract tests, including the clawback path, 10,000 decay samples against floating point, and a solvency fuzz of 10,400 random operations over 26 seeds with every invariant checked after each. Takes about a minute. |
 | `pnpm contracts:build` | Builds the six WASM contracts (needs the Stellar CLI and the `wasm32v1-none` Rust target). |
 | `pnpm deploy:testnet` | Deploys a fresh copy of everything and rewrites `deployments/testnet.json`. Resumable; see the header of `scripts/deploy-testnet.sh`. |
 | `pnpm typecheck` | TypeScript check for the web app and scripts. |
@@ -85,7 +85,7 @@ On chain the multiplier is `2^−k · e^(−ln2 · r / H)` for `Δt = kH + r`. T
 | Contract | Role | Address on Testnet |
 | --- | --- | --- |
 | `flint_market` | Options engine: `create_series`, `mint_option`, `exercise`, `reclaim_decayed`, `accrue_decay`, `sync_clawback_haircut`, long transfers and allowances, `get_solvency_audit`. | `CDCZW5YUDBJ7RKXICA2DEG2O6WTOCSG542HWPMYTE6LOVO55B2IXKURW` |
-| `flint_book` | Non-custodial ask book priced per live option: `place_ask`, `mint_and_ask`, `fill_ask`, `cancel_ask`. The seller keeps the option until it is bought; the book holds an allowance that expires with the order. | `CCNQ7G5KITTP54IEVV6R4ZLE4H6RNRAZGBCQTRQSYLQ5M2CGTLG3VXRB` |
+| `flint_book` | Non-custodial ask book priced per live option: `place_ask`, `mint_and_ask`, `fill_ask`, `cancel_ask`. The seller keeps the option until it is bought; the book holds an allowance that expires with the order. A series has 64 places. Only held options can be listed, and a full book gives the places of asks that can no longer deliver, or else of the dearest one, to new asks. The book deployed at this address predates these two rules. | `CCNQ7G5KITTP54IEVV6R4ZLE4H6RNRAZGBCQTRQSYLQ5M2CGTLG3VXRB` |
 | `flint_oracle_guard` | Median of three feeds per asset (Reflector, RedStone and Chainlink formats) with staleness and deviation limits. Advisory. | `CA7ININIJNIFOII4AYDUMXVFAJVHCQZYC2QTHCLT7M5XMBC2NMMSFHUT` |
 | `flint_yield_adapter` | Mock yield venue paying 5% APY on idle collateral. | `CAR7KSNVFR5QLTOO2NE6R5QDPI2JPMHDSOZPUAXVULUZ3FW67E4PU7L2` |
 | `mock_rwa_token` | Test tokens with a faucet and issuer clawback: tJQQQ, tUSDC, tSAFO. | see `deployments/testnet.json` |
