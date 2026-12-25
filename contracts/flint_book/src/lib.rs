@@ -32,9 +32,9 @@ pub const MAX_TTL_SEC: u64 = 30 * 86_400;
 /// Open asks tracked per series by the on-chain index.
 pub const MAX_OPEN_PER_SERIES: u32 = 64;
 /// Asks a full book looks at, and may drop, for one new ask. Each look is two
-/// calls to the market: six keep a listing under 35M instructions, all 64 would
-/// take over 100M.
-const CHECK_AT_ONCE: u32 = 6;
+/// calls to the market: five keep a listing under 35M instructions on Testnet,
+/// all 64 would take over 100M.
+const CHECK_AT_ONCE: u32 = 5;
 
 const LEDGER_SEC: u64 = 5;
 const DAY_IN_LEDGERS: u32 = 17_280;
@@ -256,14 +256,14 @@ fn save_open_ids(env: &Env, series_id: u64, ids: &Vec<u64>) {
         .extend_ttl(&key, BUMP_THRESHOLD, BUMP);
 }
 
-/// Open asks of a series: the filled, cancelled and expired ones drop out here.
-fn open_asks(env: &Env, series_id: u64) -> Vec<AskOrder> {
+/// Drops ids whose order was filled, cancelled or has expired out of storage.
+fn prune(env: &Env, ids: &Vec<u64>) -> Vec<u64> {
     let now = env.ledger().timestamp();
     let mut live = Vec::new(env);
-    for id in open_ids(env, series_id).iter() {
-        if let Some(order) = load_order(env, id) {
-            if order.expiry_ts > now {
-                live.push_back(order);
+    for id in ids.iter() {
+        if let Some(o) = load_order(env, id) {
+            if o.expiry_ts > now {
+                live.push_back(id);
             }
         }
     }
@@ -273,15 +273,19 @@ fn open_asks(env: &Env, series_id: u64) -> Vec<AskOrder> {
 /// Deletes an order and hands its unused long allowance back to the seller.
 /// The book is the spender, so this needs no signature from the seller.
 fn remove_order(env: &Env, market: &MarketClient, order: &AskOrder) {
-    env.storage()
-        .temporary()
-        .remove(&BookKey::Order(order.order_id));
-    let ids = open_ids(env, order.series_id);
+    let mut ids = open_ids(env, order.series_id);
     if let Some(i) = ids.first_index_of(order.order_id) {
-        let mut ids = ids;
         ids.remove(i);
         save_open_ids(env, order.series_id, &ids);
     }
+    release(env, market, order);
+}
+
+/// `remove_order` for an order that is no longer in the index.
+fn release(env: &Env, market: &MarketClient, order: &AskOrder) {
+    env.storage()
+        .temporary()
+        .remove(&BookKey::Order(order.order_id));
     if order.allowance_left > 0 {
         market.decrease_long_allowance(
             &env.current_contract_address(),
@@ -305,14 +309,14 @@ fn make_room(
     cfg: &BookConfig,
     market: &MarketClient,
     terms: &SeriesTerms,
-    asks: &mut Vec<AskOrder>,
+    ids: &mut Vec<u64>,
     price: i128,
 ) -> Result<(), BookError> {
     let me = env.current_contract_address();
     let mut unspoken_for: Map<Address, i128> = Map::new(env);
     let mut out: Vec<AskOrder> = Vec::new(env);
     for _ in 0..CHECK_AT_ONCE {
-        let order = asks.pop_front_unchecked();
+        let order = load_order(env, ids.pop_front_unchecked()).unwrap();
         let (seller, series_id) = (&order.seller, &order.series_id);
         let held = unspoken_for.get(seller.clone()).unwrap_or_else(|| {
             let scaled = market.get_scaled_long_balance(seller, series_id);
@@ -325,23 +329,24 @@ fn make_room(
         if worth < cfg.min_notional_quote {
             out.push_back(order);
         } else {
-            asks.push_back(order);
+            ids.push_back(order.order_id);
         }
     }
     if out.is_empty() {
-        let (i, dearest) = asks
+        let (i, dearest) = ids
             .iter()
+            .map(|id| load_order(env, id).unwrap())
             .enumerate()
             .max_by_key(|(_, order)| order.price_per_active_unit)
             .unwrap();
         if dearest.price_per_active_unit <= price {
             return Err(BookError::BookFull);
         }
-        asks.remove(i as u32);
+        ids.remove(i as u32);
         out.push_back(dearest);
     }
     for order in out.iter() {
-        remove_order(env, market, &order);
+        release(env, market, &order);
         AskEvicted {
             series_id: order.series_id,
             seller: order.seller,
@@ -386,9 +391,9 @@ fn place(
         return Err(BookError::NotHeld);
     }
 
-    let mut asks = open_asks(env, series_id);
-    if asks.len() >= MAX_OPEN_PER_SERIES {
-        make_room(env, &cfg, &market, &terms, &mut asks, price_per_active_unit)?;
+    let mut ids = prune(env, &open_ids(env, series_id));
+    if ids.len() >= MAX_OPEN_PER_SERIES {
+        make_room(env, &cfg, &market, &terms, &mut ids, price_per_active_unit)?;
     }
 
     // The allowance lives exactly as long as the order, so an ask that is
@@ -425,10 +430,6 @@ fn place(
     env.storage()
         .temporary()
         .extend_ttl(&key, ttl_ledgers, ttl_ledgers);
-    let mut ids = Vec::new(env);
-    for ask in asks.iter() {
-        ids.push_back(ask.order_id);
-    }
     ids.push_back(order_id);
     save_open_ids(env, series_id, &ids);
 
@@ -627,7 +628,8 @@ impl FlintBook {
         let cfg = config(&env);
         let terms = MarketClient::new(&env, &cfg.market).get_terms(&series_id);
         let mut out = Vec::new(&env);
-        for order in open_asks(&env, series_id).iter() {
+        for id in prune(&env, &open_ids(&env, series_id)).iter() {
+            let order = load_order(&env, id).unwrap();
             let active_qty_now = active_of(&env, order.remaining_scaled, terms.decay_factor);
             out.push_back(AskView {
                 total_quote_now: cost_of(

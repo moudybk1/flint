@@ -52,7 +52,7 @@ To connect Varial (formerly Freighter), xBull, Albedo, LOBSTR, Rabet or Hana ins
 | `node scripts/faucet-load.ts 25` | Sends 25 new visitors to a running app's faucet at the same moment and checks on-chain that each was paid in both tokens. Takes the app's URL as a second argument. |
 | `node scripts/demo-load.ts 16` | Sixteen fresh accounts run the guided demo's steps on one series at the same moments, buying in pairs from one ask that has enough for one; everyone has to get through every step, and the book may not offer more than its sellers hold afterwards. |
 | `node scripts/check-in-flight.ts` | Buys on the weekly series right after another transaction there, and opens three series at the same moment: neither may fail because of what others did in between. Takes about a minute. |
-| `node scripts/check-errors.ts` | Makes the live contracts refuse ten calls and checks that each refusal reads as the right sentence, then locks the most XLM the app offers to lock. Takes about half a minute. |
+| `node scripts/check-errors.ts` | Makes the live contracts refuse eleven calls and checks that each refusal reads as the right sentence, then locks the most XLM the app offers to lock. Takes about half a minute. |
 | `node scripts/check-rpc-retry.ts` | Offline self-check: requests the RPC turns away are asked again, and a transaction that may have landed is not sent twice. |
 | `pnpm indexer` | Keeps the SQLite index (snapshots, oracle ticks, events) current without a browser open. `pnpm indexer --once` runs a single pass. |
 | `pnpm contracts:test` | 28 contract tests, including the clawback path, 10,000 decay samples against floating point, and a solvency fuzz of 10,400 random operations over 26 seeds with every invariant checked after each. Takes about a minute. |
@@ -85,7 +85,7 @@ On chain the multiplier is `2^−k · e^(−ln2 · r / H)` for `Δt = kH + r`. T
 | Contract | Role | Address on Testnet |
 | --- | --- | --- |
 | `flint_market` | Options engine: `create_series`, `mint_option`, `exercise`, `reclaim_decayed`, `accrue_decay`, `sync_clawback_haircut`, long transfers and allowances, `get_solvency_audit`. | `CDCZW5YUDBJ7RKXICA2DEG2O6WTOCSG542HWPMYTE6LOVO55B2IXKURW` |
-| `flint_book` | Non-custodial ask book priced per live option: `place_ask`, `mint_and_ask`, `fill_ask`, `cancel_ask`. The seller keeps the option until it is bought; the book holds an allowance that expires with the order. A series has 64 places. Only held options can be listed, and a full book gives the places of asks that can no longer deliver, or else of the dearest one, to new asks. The book deployed at this address predates these two rules. | `CCNQ7G5KITTP54IEVV6R4ZLE4H6RNRAZGBCQTRQSYLQ5M2CGTLG3VXRB` |
+| `flint_book` | Non-custodial ask book priced per live option: `place_ask`, `mint_and_ask`, `fill_ask`, `cancel_ask`. The seller keeps the option until it is bought; the book holds an allowance that expires with the order. A series has 64 places. Only held options can be listed, and a full book gives the places of asks that can no longer deliver, or else of the dearest one, to new asks. | `CDIPMYWD6WWHF6PDADF7T3N7YH65F6NBORMSUEJPESNHADOH6XDP5CZR` |
 | `flint_oracle_guard` | Median of three feeds per asset (Reflector, RedStone and Chainlink formats) with staleness and deviation limits. Advisory. | `CA7ININIJNIFOII4AYDUMXVFAJVHCQZYC2QTHCLT7M5XMBC2NMMSFHUT` |
 | `flint_yield_adapter` | Mock yield venue paying 5% APY on idle collateral. | `CAR7KSNVFR5QLTOO2NE6R5QDPI2JPMHDSOZPUAXVULUZ3FW67E4PU7L2` |
 | `mock_rwa_token` | Test tokens with a faucet and issuer clawback: tJQQQ, tUSDC, tSAFO. | see `deployments/testnet.json` |
@@ -97,23 +97,23 @@ Fees: 5 bps on exercise, taken out of the strike payment (the buyer pays exactly
 
 ### Verified on Testnet
 
-`pnpm verify:testnet` funds two fresh accounts and runs the whole lifecycle against the deployed contracts, then reads back what each transaction consumed and fails if any call used 35,000,000 CPU instructions or more. This is the run of 22 December 2026; every run produces a new set.
+`pnpm verify:testnet` funds two fresh accounts and runs the whole lifecycle against the deployed contracts, then reads back what each transaction consumed and fails if any call used 35,000,000 CPU instructions or more. This is the run of 25 December 2026; every run produces a new set.
 
 | # | Step | Call | CPU instructions | Memory | Transaction |
 | --- | --- | --- | ---: | ---: | --- |
-| 1 | Friendbot funded both accounts; faucet sent 10.0000000 tJQQQ to the writer | `faucet` | 642,469 | 1,215 KB | [`75a25a1d2a68…`](https://stellar.expert/explorer/testnet/tx/75a25a1d2a6803766dab7a4f3d610c2e75c3e3da0567432cab730861be82ed61) |
-| 2 | Faucet sent 10000.0000000 tUSDC to the buyer | `faucet` | 642,188 | 1,215 KB | [`d6c7241946c3…`](https://stellar.expert/explorer/testnet/tx/d6c7241946c3a2799763668a179f1a0466c102c5d5822515e47a1a20666e6136) |
-| 3 | Using five-minute series #55 | read only | | | |
-| 4 | Writer locked 1.9999999 tJQQQ and listed 1.9999999 options at 20 tUSDC | `mint_and_ask` | 6,798,243 | 4,148 KB | [`ac5248c7b249…`](https://stellar.expert/explorer/testnet/tx/ac5248c7b249dc940324337d96e24ca04b7bd0807f37f075ce2d437d5b020d97) |
-| 5 | Buyer bought 0.5000000 options; writer received 10.0000000 tUSDC of premium | `fill_ask` | 5,355,714 | 3,158 KB | [`bc3bebae5edf…`](https://stellar.expert/explorer/testnet/tx/bc3bebae5edfb24eeabf62ceeecd4ec0e272cd463598ea2f0ee201a7d7d6a93d) |
-| 6 | Anyone can checkpoint the decay factor: now 0.304251 | `accrue_decay` | 1,206,927 | 1,323 KB | [`7c1315c9d8e6…`](https://stellar.expert/explorer/testnet/tx/7c1315c9d8e6e29cb30ff2d06c6aade60e99e3fba8f357099b8306f05986b8f9) |
-| 7 | Writer reclaimed 0.1974990 tJQQQ of decayed collateral without closing the position | `reclaim_decayed` | 2,875,376 | 2,641 KB | [`37ca98a6620a…`](https://stellar.expert/explorer/testnet/tx/37ca98a6620a5a94cc5d172a1ee31e271987effa27d3762646eb7da34d7f9738) |
-| 8 | Buyer exercised 0.4253335 options: paid 212.6667500 tUSDC, received 0.4253335 tJQQQ | `exercise` | 4,566,110 | 2,996 KB | [`a8ff47b5e845…`](https://stellar.expert/explorer/testnet/tx/a8ff47b5e84522db873a699f76d09f8686bcb61c964d35c6b05115edea0c9fff) |
-| 9 | Writer collected 55.2597558 tUSDC of exercise proceeds | `reclaim_decayed` | 4,093,391 | 2,880 KB | [`28e7ec56caaf…`](https://stellar.expert/explorer/testnet/tx/28e7ec56caaffdd384577d559f0232e9dc538fb935bb4b665b65a5e727c3d1c5) |
-| 10 | Writer cancelled the rest of the ask | `cancel_ask` | 1,457,675 | 2,529 KB | [`c1e59d949bd7…`](https://stellar.expert/explorer/testnet/tx/c1e59d949bd7bfc97da4c7967327c59d81dc8cdadbe3d10dae24ba7b7f84a7d6) |
-| 11 | Series #55 is solvent at 100.00% coverage; the vault holds 17.3372684 tJQQQ | read only | | | |
+| 1 | Friendbot funded both accounts; faucet sent 10.0000000 tJQQQ to the writer | `faucet` | 642,469 | 1,215 KB | [`c4dd813496ca…`](https://stellar.expert/explorer/testnet/tx/c4dd813496ca9f3b03c8c61c688956b0bdc703b39be8ef346cf479ae194c25c1) |
+| 2 | Faucet sent 10000.0000000 tUSDC to the buyer | `faucet` | 642,188 | 1,215 KB | [`3a0fb6ca693f…`](https://stellar.expert/explorer/testnet/tx/3a0fb6ca693f6d241e11982a15a48be778a389e9c5bea039dab3d6d2e166a9c9) |
+| 3 | Using five-minute series #318 | read only | | | |
+| 4 | Writer locked 1.9999999 tJQQQ and listed 1.9999999 options at 20 tUSDC | `mint_and_ask` | 7,984,163 | 4,240 KB | [`85d65f8496fa…`](https://stellar.expert/explorer/testnet/tx/85d65f8496faab8318fb39057eeb13c00cf0a8eea06f9825efc4d5b88a29ad4e) |
+| 5 | Buyer bought 0.5000000 options; writer received 10.0000000 tUSDC of premium | `fill_ask` | 5,438,912 | 3,180 KB | [`248195e7d0ee…`](https://stellar.expert/explorer/testnet/tx/248195e7d0ee7d73f4a831fc44b02093aa3b02fa796f205f72f1184b0c48ad63) |
+| 6 | Anyone can checkpoint the decay factor: now 0.548412 | `accrue_decay` | 1,237,034 | 1,333 KB | [`8a9a61426775…`](https://stellar.expert/explorer/testnet/tx/8a9a6142677568333fa370e9de7eaaa4f8937894c4c67e2f3ea6499a45127c48) |
+| 7 | Writer reclaimed 0.1974990 tJQQQ of decayed collateral without closing the position | `reclaim_decayed` | 3,059,029 | 2,665 KB | [`693c92d847aa…`](https://stellar.expert/explorer/testnet/tx/693c92d847aae962ed7dd4bbc876ca98564d7bb3f16805d7f71b62b2c496d2cf) |
+| 8 | Buyer exercised 0.4253335 options: paid 212.6667500 tUSDC, received 0.4253335 tJQQQ | `exercise` | 4,606,218 | 3,010 KB | [`df216dccf6c7…`](https://stellar.expert/explorer/testnet/tx/df216dccf6c723e834aa900d23530f97f24044b23817575514efb739cae2a18a) |
+| 9 | Writer collected 61.1404189 tUSDC of exercise proceeds | `reclaim_decayed` | 4,132,111 | 2,893 KB | [`4e4380d2f4ca…`](https://stellar.expert/explorer/testnet/tx/4e4380d2f4ca1fda8a92ee90d45ba1d11b9ae7cb57ac7fae18f8a5e7392148f0) |
+| 10 | Writer cancelled the rest of the ask | `cancel_ask` | 1,527,644 | 2,547 KB | [`7e193a89a062…`](https://stellar.expert/explorer/testnet/tx/7e193a89a0626d2d7fa45f0416426d22d0deede52ef4db38bfce1c827a00502b) |
+| 11 | Series #318 is solvent at 100.00% coverage; the vault holds 9.3374036 tJQQQ | read only | | | |
 
-The largest call is `mint_and_ask` at 6.8 million instructions: a fifth of the brief's 35 million budget and under 2% of Testnet's 400 million per transaction. `create_series`, which this run did not need, used 1,499,687 in [an earlier one](https://stellar.expert/explorer/testnet/tx/c1517795b159c4340cfe7c5919d256f57150d3382f366ca1f3f06df0e56e3cfb). Memory is 1.2 to 4.1 MB per call, which is over the 400 KB the brief asks for and a tenth of Testnet's 40 MiB limit; a plain token `faucet` call already uses 1.2 MB, so that figure is out of reach for these contracts.
+The largest call is `mint_and_ask` at 8.0 million instructions: under a quarter of the brief's 35 million budget and 2% of Testnet's 400 million per transaction. On a full book, where it also has to make room, it took up to 31.1 million. `create_series`, which this run did not need, used 1,499,687 in [an earlier one](https://stellar.expert/explorer/testnet/tx/c1517795b159c4340cfe7c5919d256f57150d3382f366ca1f3f06df0e56e3cfb). Memory is 1.2 to 4.1 MB per call, which is over the 400 KB the brief asks for and a tenth of Testnet's 40 MiB limit; a plain token `faucet` call already uses 1.2 MB, so that figure is out of reach for these contracts.
 
 The clawback drill on series #4 is two more: the issuer's clawback [`2ef33aec104e04e1e3d8a5472d641143d56bae51d747557f734c2305f583a858`](https://stellar.expert/explorer/testnet/tx/2ef33aec104e04e1e3d8a5472d641143d56bae51d747557f734c2305f583a858) and the write-down anyone may trigger [`71ebad56ae697879620fb41413faa76300a9353214c9a52d1f90693bc422bfea`](https://stellar.expert/explorer/testnet/tx/71ebad56ae697879620fb41413faa76300a9353214c9a52d1f90693bc422bfea).
 

@@ -20,6 +20,7 @@ await actions.faucet(s, CONTRACTS.tJQQQ, s.address);
 const cases: [string, () => Promise<Receipt>, RegExp][] = [
   ["buy an offer that is gone", () => actions.fillAsk(s, 10n ** 12n, UNIT, UNIT), /ask is gone/],
   ["list for next to nothing", () => actions.placeAsk(s, weekly, 1n, UNIT, 3_600), /at least 1 tUSDC/],
+  ["list options the wallet does not hold", () => actions.placeAsk(s, weekly, UNIT, UNIT, 3_600), /fewer live options/],
   ["write on a paused series", () => actions.mint(s, drill, UNIT), /no longer accepts new mints/],
   ["write on it through the book", () => actions.mintAndAsk(s, drill, UNIT, UNIT, 3_600), /no longer accepts new mints/],
   ["write on a series that does not exist", () => actions.mint(s, 999_999, UNIT), /does not exist/],
