@@ -168,7 +168,7 @@ What differs from a local run:
 
 - **The index is temporary and per server instance.** Activity is rebuilt from the RPC's event history, but the solvency history only covers the minutes since that instance started. Durable history needs a hosted database.
 - **A serverless instance is frozen between requests.** The demo series upkeep is registered with Next's `after()`, and a read past its ttl waits for the chain instead of being served stale.
-- **Several instances can try to roll the demo series at once.** One wins; the others log that the network did not confirm and find the asks a minute later.
+- **Several instances can try to roll the demo series at once.** They share one relayer account, so most lose and try again a minute later, but two can each open a series. The demo then runs on the newest one that has asks, and an empty one is left to decay.
 
 ## Repository layout
 

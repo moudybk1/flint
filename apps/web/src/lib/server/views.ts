@@ -170,16 +170,25 @@ function shapeSeries({ state, audit, asks, retired }: Loaded, guard: GuardView |
   };
 }
 
-/** The series the guided demo runs on: the newest live five-minute tJQQQ call. */
+/** Two half-lives in, an ask holds a quarter of its options: time for a fresh demo series. */
+export const ROLL_AFTER_SEC = 10 * 60;
+/** The guided demo buys from someone else's ask worth at least 2 tUSDC; keep twice that on offer. */
+const MIN_OFFER_QUOTE = 4;
+/** Whether the relayer still has something worth buying among these asks. */
+export const isStocked = (asks: AskRow[]) => asks.some((a) => a.seller === relayerAddress() && a.total >= MIN_OFFER_QUOTE);
+
+/** Every series, with the one the guided demo runs on marked. */
 export async function listSeries(): Promise<SeriesView[]> {
   const count = await cached("series:count", LIVE_TTL, flint.seriesCount);
   const guard = await getGuard().catch(() => null);
   // Each series is three simulations.
   const loaded = await inBatches(Array.from({ length: count }, (_, i) => i + 1), RPC_BURST / 3, loadSeries);
   const all = loaded.map((l) => shapeSeries(l, guard));
-  // The relayer's newest. Anyone can open a five-minute series, at any strike, and nobody would stock it.
+  // One of the relayer's. Anyone can open a five-minute series, at any strike, and nobody would stock it.
+  // Two server instances can open one each at the same moment, so the newest with asks goes before a newer empty one.
   const opener = relayerAddress();
-  const demo = all.filter((s, i) => loaded[i].state.creator === opener && s.halfLifeSec === 300 && s.status === "active" && !s.retired).sort((a, b) => b.id - a.id)[0];
+  const own = all.filter((s, i) => loaded[i].state.creator === opener && s.halfLifeSec === 300 && s.status === "active" && !s.retired).sort((a, b) => b.id - a.id);
+  const demo = own.find((s) => s.seriesAgeSec < ROLL_AFTER_SEC && isStocked(askRows(loaded[s.id - 1].asks, s.asOf))) ?? own[0];
   if (demo) demo.demo = true;
   // An older five-minute series is superseded as soon as a fresh one exists.
   for (const v of all) if (demo && v !== demo && v.halfLifeSec === demo.halfLifeSec && v.base.id === demo.base.id && v.seriesAgeSec > 4 * v.halfLifeSec) v.retired = true;

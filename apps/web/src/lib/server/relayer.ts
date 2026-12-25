@@ -11,7 +11,7 @@ import { toNumber, UNIT } from "../format.ts";
 import { actions, ensureFunded, explain, flint, friendbot, keypairSigner, type Signer } from "../stellar.ts";
 import type { FaucetResult, SeriesView } from "../types.ts";
 import { relayer } from "./store.ts";
-import { getOrderbook, HttpError, invalidate } from "./views.ts";
+import { getOrderbook, HttpError, invalidate, isStocked, ROLL_AFTER_SEC } from "./views.ts";
 
 // --- Faucet -------------------------------------------------------------------
 
@@ -62,14 +62,10 @@ export async function drip(address: unknown): Promise<FaucetResult> {
 
 // --- Demo keeper --------------------------------------------------------------
 
-/** Two half-lives in, an ask holds a quarter of its options: time for a fresh series. */
-const ROLL_AFTER_SEC = 10 * 60;
 const SEED_ASKS = [
   { collateral: 4n * UNIT, price: 185_000_000n }, // 18.50 tUSDC per option
   { collateral: 4n * UNIT, price: 205_000_000n }, // 20.50
 ];
-/** The guided demo buys from someone else's ask worth at least 2 tUSDC; keep twice that on offer. */
-const MIN_OFFER_QUOTE = 4;
 /** The demo token's faucet gives the relayer one drip per five minutes, and each stocking spends most of one. */
 const FAUCET_COOLDOWN_SEC = 5 * 60;
 /**
@@ -90,7 +86,7 @@ export async function keepDemoAlive(all: SeriesView[]): Promise<void> {
   const young = current && current.seriesAgeSec < ROLL_AFTER_SEC ? current : undefined;
   rolling = true;
   try {
-    if (young && (await getOrderbook(young.id)).asks.some((a) => a.seller === relayer().publicKey() && a.total >= MIN_OFFER_QUOTE)) return;
+    if (young && isStocked((await getOrderbook(young.id)).asks)) return;
     lastAttempt = Date.now();
     // Stock the series in place only while its roll is still a faucet cooldown away. Later than
     // that, the roll would find the relayer's drip spent and open a series it cannot stock.
