@@ -203,7 +203,8 @@ function LongRow({ pos, s, p, since }: { pos: Position; s?: SeriesView; p: Portf
   const qty = typed ?? toInput(toNumber(max));
   const units = toUnits(qty);
   const strike = s ? BigInt(s.raw.strike) : 0n;
-  const pays = s && units ? (s.isCall ? (units * strike) / UNIT : units) : 0n;
+  // After a clawback both sides shrink: the strike is charged on what the vault still hands over.
+  const pays = s && units ? toNumber(s.isCall ? (units * strike) / UNIT : units) * s.collateralFactor : 0;
   const payToken = s ? (s.isCall ? s.quote : s.base) : undefined;
   const gets = s && units ? toNumber(s.isCall ? units : (units * strike) / UNIT) * s.collateralFactor : 0;
   const balance = p.balances.find((b) => b.token.id === payToken?.id)?.spendable ?? 0;
@@ -211,7 +212,7 @@ function LongRow({ pos, s, p, since }: { pos: Position; s?: SeriesView; p: Portf
   let error: string | null = null;
   if (qty !== "" && !units) error = "Enter a quantity such as 0.5.";
   else if (units && units > max) error = `At most ${trim(toNumber(max), 5)} will still be alive when this lands.`;
-  else if (units && toNumber(pays) > balance) error = `Exercising costs ${num(toNumber(pays))} ${payToken?.symbol}; you can spend ${num(balance)}.`;
+  else if (units && pays > balance) error = `Exercising costs ${num(pays)} ${payToken?.symbol}; you can spend ${num(balance)}.`;
 
   const submit = async () => {
     if (!units || error || !s) return;
@@ -243,14 +244,14 @@ function LongRow({ pos, s, p, since }: { pos: Position; s?: SeriesView; p: Portf
               <dl className="flex flex-wrap gap-x-8 gap-y-3 text-sm sm:order-last sm:w-full">
                 <div>
                   <dt className="text-xs text-muted">You pay</dt>
-                  <dd className="num mt-1 font-medium">{num(toNumber(pays), 2)} {payToken?.symbol}</dd>
+                  <dd className="num mt-1 font-medium">{num(pays, 2)} {payToken?.symbol}</dd>
                 </div>
                 <div>
                   <dt className="text-xs text-muted">You receive</dt>
                   <dd className="num mt-1 font-medium">{trim(gets, 7)} {s.collateral.symbol}</dd>
                 </div>
               </dl>
-              <Button type="submit" variant="spark" className="h-11 max-sm:w-full sm:mt-[24.56px]" busy={!!pending && pending.startsWith("Exercise")} disabled={!!pending || !units || !!error}>{units && !error ? `Pay ${num(toNumber(pays), 2)} ${payToken?.symbol} and exercise` : "Exercise"}</Button>
+              <Button type="submit" variant="spark" className="h-11 max-sm:w-full sm:mt-[24.56px]" busy={!!pending && pending.startsWith("Exercise")} disabled={!!pending || !units || !!error}>{units && !error ? `Pay ${num(pays, 2)} ${payToken?.symbol} and exercise` : "Exercise"}</Button>
             </form>
             {s.collateralFactor < 1 && (
               <p className="mt-3 text-xs text-[#be123c]">After the issuer clawback this series pays {num(s.collateralFactor, 2)} of each claim, and the strike is charged on what you receive.</p>

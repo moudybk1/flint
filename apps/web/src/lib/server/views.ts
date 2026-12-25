@@ -9,7 +9,7 @@ import { flint, server, type AskView, type GuardReport, type SeriesState, type S
 import type {
   AskRow, GuardAsset, GuardView, OracleStatus, OrderbookView, PortfolioView, Position, SeriesStatus, SeriesView, SolvencyView,
 } from "../types.ts";
-import { recordAsks, recordOracleTick, recordSeries, recordSnapshot, seriesHistory } from "./store.ts";
+import { recordAsks, recordOracleTick, recordSeries, recordSnapshot, relayerAddress, seriesHistory } from "./store.ts";
 
 export class HttpError extends Error {
   status: number;
@@ -171,19 +171,15 @@ function shapeSeries({ state, audit, asks, retired }: Loaded, guard: GuardView |
 }
 
 /** The series the guided demo runs on: the newest live five-minute tJQQQ call. */
-export function demoSeries(all: SeriesView[]): SeriesView | undefined {
-  return all
-    .filter((s) => s.halfLifeSec === 300 && s.isCall && s.base.id === CONTRACTS.tJQQQ && s.status === "active" && !s.retired)
-    .sort((a, b) => b.id - a.id)[0];
-}
-
 export async function listSeries(): Promise<SeriesView[]> {
   const count = await cached("series:count", LIVE_TTL, flint.seriesCount);
   const guard = await getGuard().catch(() => null);
   // Each series is three simulations.
   const loaded = await inBatches(Array.from({ length: count }, (_, i) => i + 1), RPC_BURST / 3, loadSeries);
   const all = loaded.map((l) => shapeSeries(l, guard));
-  const demo = demoSeries(all);
+  // The relayer's newest. Anyone can open a five-minute series, at any strike, and nobody would stock it.
+  const opener = relayerAddress();
+  const demo = all.filter((s, i) => loaded[i].state.creator === opener && s.halfLifeSec === 300 && s.status === "active" && !s.retired).sort((a, b) => b.id - a.id)[0];
   if (demo) demo.demo = true;
   // An older five-minute series is superseded as soon as a fresh one exists.
   for (const v of all) if (demo && v !== demo && v.halfLifeSec === demo.halfLifeSec && v.base.id === demo.base.id && v.seriesAgeSec > 4 * v.halfLifeSec) v.retired = true;

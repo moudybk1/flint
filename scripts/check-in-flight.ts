@@ -12,7 +12,7 @@ import { CONTRACTS, DEPLOYMENT } from "../apps/web/src/lib/deployment.ts";
 import { UNIT } from "../apps/web/src/lib/format.ts";
 import { actions, ensureFunded, keypairSigner } from "../apps/web/src/lib/stellar.ts";
 
-const HALF_LIFE = 301; // the guided demo takes the newest series that halves every 300 seconds: keep out of its way
+const HALF_LIFE = 301; // the guided demo's series halve every 300 seconds: stay apart from them
 const ROUNDS = 4;
 const { weekly } = DEPLOYMENT.series;
 const [writer, buyer, ...others] = Array.from({ length: 5 }, () => keypairSigner(Keypair.random()));

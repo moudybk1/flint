@@ -12,7 +12,7 @@ import { CONTRACTS } from "../apps/web/src/lib/deployment.ts";
 import { UNIT } from "../apps/web/src/lib/format.ts";
 import { actions, ensureFunded, flint, keypairSigner, type Signer } from "../apps/web/src/lib/stellar.ts";
 
-const HALF_LIFE = 301; // the guided demo takes the newest series that halves every 300 seconds: keep out of its way
+const HALF_LIFE = 301; // the guided demo's series halve every 300 seconds: stay apart from them
 const count = Number(process.argv[2] ?? 12);
 const visitors = Array.from({ length: count }, () => keypairSigner(Keypair.random()));
 await Promise.all(

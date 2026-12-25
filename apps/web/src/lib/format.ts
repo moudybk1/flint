@@ -43,9 +43,11 @@ export const seriesName = (s: { base: { symbol: string }; isCall: boolean; strik
 /** "1 option", "0.5 options". Takes the number as it will be shown. */
 export const optionCount = (shown: string) => `${shown} option${shown === "1" ? "" : "s"}`;
 
-export function duration(sec: number): string {
-  if (sec < 60) return `${Math.max(0, Math.round(sec))}s`;
-  if (sec < 3_600) return `${Math.floor(sec / 60)}m ${Math.round(sec % 60)}s`;
+export function duration(seconds: number): string {
+  // Rounded once, up front: rounding the parts gives "4m 60s".
+  const sec = Math.max(0, Math.round(seconds));
+  if (sec < 60) return `${sec}s`;
+  if (sec < 3_600) return `${Math.floor(sec / 60)}m ${sec % 60}s`;
   if (sec < 86_400) return `${Math.floor(sec / 3_600)}h ${Math.floor((sec % 3_600) / 60)}m`;
   return `${Math.floor(sec / 86_400)}d ${Math.floor((sec % 86_400) / 3_600)}h`;
 }
@@ -84,6 +86,10 @@ if (typeof window === "undefined" && process.argv?.[1] && import.meta.url === `f
   eq(toUnits(""), null);
   eq(toNumber(245_000_000n), 24.5);
   eq(duration(3_725), "1h 2m");
+  eq(duration(299.6), "5m 0s");
+  eq(duration(59.7), "1m 0s");
+  eq(duration(3_599.8), "1h 0m");
+  eq(duration(-1), "0s");
   eq(seriesName({ base: { symbol: "XLM" }, isCall: false, strike: 0.5 }), "XLM put at 0.5");
   eq(optionCount("1"), "1 option");
   eq(toInput(100), "100");

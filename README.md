@@ -38,7 +38,7 @@ Open the address Next.js prints, normally <http://localhost:3000> (it picks the 
 | 3. Reclaim what decayed | A counter shows collateral unlocking at 60 fps; one click takes it back (`reclaim_decayed`). |
 | 4. Buy and exercise | Buys half an option from the book (`fill_ask`), then pays the strike and receives tJQQQ (`exercise`). |
 
-A fresh five-minute series is created and seeded with asks about every ten minutes while the app is in use, so decay is always visible in real time. If the newest one has none of the relayer's asks on it (`pnpm verify:testnet` opens its own series), the server lists them there, or opens a fresh series when that one is past its first half-life, so step 4 finds an ask within about half a minute.
+A fresh five-minute series is created and seeded with asks about every ten minutes while the app is in use, so decay is always visible in real time. If its asks are bought up, the server lists new ones there, or opens a fresh series when that one is past its first half-life, so step 4 finds an ask within about half a minute. The demo only runs on a series its own relayer opened: anyone can open one (`pnpm verify:testnet` does), at any strike.
 
 To connect Varial (formerly Freighter), xBull, Albedo, LOBSTR, Rabet or Hana instead of the built-in demo wallet, use **Connect** in the terminal header and set the wallet to Testnet.
 
@@ -146,7 +146,7 @@ Everything is optional. See `apps/web/.env.example`.
 | `NEXT_PUBLIC_FLINT_RPC_URL` | Soroban RPC endpoint. Defaults to the public Testnet RPC. |
 | `NEXT_PUBLIC_SITE_URL` | Public URL, used for social preview links. |
 | `FLINT_RELAYER_SECRET` | Secret key of the Testnet account that seeds the demo series. If unset, one is generated on first use, Friendbot-funded and stored in `apps/web/.data/relayer.json` (git-ignored, mode 0600). |
-| `FLINT_DISABLE_KEEPER` | Set to `1` to stop the server creating and stocking the five-minute series. |
+| `FLINT_DISABLE_KEEPER` | Set to `1` to stop the server creating and stocking the five-minute series. The guided demo then has nothing to run on. |
 | `FLINT_DATA_DIR` | Where the SQLite index and relayer key live. |
 
 No secret is committed to this repository. The demo wallet's key lives in the browser's `localStorage` and is only ever valid on Testnet.

@@ -28,6 +28,8 @@ type WalletContext = {
 const WalletCtx = createContext<WalletContext | null>(null);
 // A throwaway Testnet key. It never holds anything of value and never leaves the browser.
 const DEMO_KEY = "flint.demo-wallet.testnet";
+/** Set while the demo wallet is stored but not in use, so that a reload does not connect it again. */
+const DEMO_CLOSED = "flint.demo-wallet.closed";
 
 const demoWallet = (keypair: Keypair): Wallet => ({ address: keypair.publicKey(), kind: "demo", signer: keypairSigner(keypair) });
 
@@ -69,7 +71,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     const secret = localStorage.getItem(DEMO_KEY);
     if (secret) {
       try {
-        setWallet(demoWallet(Keypair.fromSecret(secret)));
+        const stored = demoWallet(Keypair.fromSecret(secret));
+        if (!localStorage.getItem(DEMO_CLOSED)) setWallet(stored);
         setHasStoredDemo(true);
       } catch {
         localStorage.removeItem(DEMO_KEY);
@@ -87,6 +90,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         const stored = localStorage.getItem(DEMO_KEY);
         const keypair = stored ? Keypair.fromSecret(stored) : Keypair.random();
         if (!stored) localStorage.setItem(DEMO_KEY, keypair.secret());
+        localStorage.removeItem(DEMO_CLOSED);
         const next = demoWallet(keypair);
         setHasStoredDemo(true);
         setWallet(next);
@@ -94,10 +98,14 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       },
       connectExternal: async () => {
         const next = await connectKit();
+        localStorage.setItem(DEMO_CLOSED, "1");
         setWallet(next);
         return next;
       },
-      disconnect: () => setWallet(null),
+      disconnect: () => {
+        localStorage.setItem(DEMO_CLOSED, "1");
+        setWallet(null);
+      },
     }),
     [wallet, ready, hasStoredDemo],
   );

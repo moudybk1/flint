@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { rpc, scValToNative } from "@stellar/stellar-sdk";
+import { Keypair, rpc, scValToNative } from "@stellar/stellar-sdk";
 
 import { CONTRACTS, DEPLOYMENT } from "../deployment.ts";
 import { bigintSafe, server } from "../stellar.ts";
@@ -18,6 +18,30 @@ export function dataDir(): string {
   const data = path.join(dir, "apps", "web", ".data");
   fs.mkdirSync(data, { recursive: true });
   return data;
+}
+
+let key: Keypair | undefined;
+export function relayer(): Keypair {
+  if (key) return key;
+  if (process.env.FLINT_RELAYER_SECRET) return (key = Keypair.fromSecret(process.env.FLINT_RELAYER_SECRET));
+  const file = path.join(dataDir(), "relayer.json");
+  if (fs.existsSync(file)) return (key = Keypair.fromSecret(JSON.parse(fs.readFileSync(file, "utf8")).secret));
+  key = Keypair.random();
+  fs.writeFileSync(
+    file,
+    JSON.stringify({ note: "Testnet-only relayer key, generated on first run. Never fund it on mainnet.", public: key.publicKey(), secret: key.secret() }, null, 2),
+    { mode: 0o600 },
+  );
+  return key;
+}
+
+/** Its address, or undefined without a usable key: reading the chain must not depend on one. */
+export function relayerAddress(): string | undefined {
+  try {
+    return relayer().publicKey();
+  } catch {
+    return undefined;
+  }
 }
 
 const SCHEMA = `

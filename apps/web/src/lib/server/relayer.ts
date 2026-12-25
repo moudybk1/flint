@@ -4,31 +4,14 @@
 // The series is written by the relayer. Its key is generated on first use and stored in `apps/web/.data/relayer.json`
 // (git-ignored), or read from FLINT_RELAYER_SECRET. It only ever holds
 // Friendbot XLM, refilled when it runs low, and test tokens.
-import fs from "node:fs";
-import path from "node:path";
 import { Keypair, StrKey } from "@stellar/stellar-sdk";
 
 import { CONTRACTS } from "../deployment.ts";
 import { toNumber, UNIT } from "../format.ts";
 import { actions, ensureFunded, explain, flint, friendbot, keypairSigner, type Signer } from "../stellar.ts";
 import type { FaucetResult, SeriesView } from "../types.ts";
-import { dataDir } from "./store.ts";
-import { demoSeries, getOrderbook, HttpError, invalidate } from "./views.ts";
-
-let key: Keypair | undefined;
-export function relayer(): Keypair {
-  if (key) return key;
-  if (process.env.FLINT_RELAYER_SECRET) return (key = Keypair.fromSecret(process.env.FLINT_RELAYER_SECRET));
-  const file = path.join(dataDir(), "relayer.json");
-  if (fs.existsSync(file)) return (key = Keypair.fromSecret(JSON.parse(fs.readFileSync(file, "utf8")).secret));
-  key = Keypair.random();
-  fs.writeFileSync(
-    file,
-    JSON.stringify({ note: "Testnet-only relayer key, generated on first run. Never fund it on mainnet.", public: key.publicKey(), secret: key.secret() }, null, 2),
-    { mode: 0o600 },
-  );
-  return key;
-}
+import { relayer } from "./store.ts";
+import { getOrderbook, HttpError, invalidate } from "./views.ts";
 
 // --- Faucet -------------------------------------------------------------------
 
@@ -99,12 +82,11 @@ let lastAttempt = 0;
 
 /**
  * Keeps a five-minute series with the relayer's asks on it: opens a new one when the current
- * one has mostly decayed, and stocks a young one that has none. Anyone can open a series
- * (`pnpm verify:testnet` does), so a young series is not proof that there is something to buy.
+ * one has mostly decayed, and stocks a young one whose asks were bought up.
  */
 export async function keepDemoAlive(all: SeriesView[]): Promise<void> {
   if (rolling || process.env.FLINT_DISABLE_KEEPER === "1" || Date.now() - lastAttempt < 60_000) return;
-  const current = demoSeries(all);
+  const current = all.find((s) => s.demo);
   const young = current && current.seriesAgeSec < ROLL_AFTER_SEC ? current : undefined;
   rolling = true;
   try {
