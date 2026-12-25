@@ -53,6 +53,7 @@ To connect Varial (formerly Freighter), xBull, Albedo, LOBSTR, Rabet or Hana ins
 | `node scripts/demo-load.ts 16` | Sixteen fresh accounts run the guided demo's steps on one series at the same moments, buying in pairs from one ask that has enough for one; everyone has to get through every step, and the book may not offer more than its sellers hold afterwards. |
 | `node scripts/check-in-flight.ts` | Buys on the weekly series right after another transaction there, and opens three series at the same moment: neither may fail because of what others did in between. Takes about a minute. |
 | `node scripts/check-errors.ts` | Makes the live contracts refuse eleven calls and checks that each refusal reads as the right sentence, then locks the most XLM the app offers to lock. Takes about half a minute. |
+| `node scripts/check-old-series.ts` | Starts like a new server and checks that the series that have run out are listed from one bulk read, with the figures the contract gives, and that nobody's position in them goes missing. Read only, about fifteen seconds. |
 | `node scripts/check-rpc-retry.ts` | Offline self-check: requests the RPC turns away are asked again, and a transaction that may have landed is not sent twice. |
 | `pnpm indexer` | Keeps the SQLite index (snapshots, oracle ticks, events) current without a browser open. `pnpm indexer --once` runs a single pass. |
 | `pnpm contracts:test` | 28 contract tests, including the clawback path, 10,000 decay samples against floating point, and a solvency fuzz of 10,400 random operations over 26 seeds with every invariant checked after each. Takes about a minute. |
@@ -168,6 +169,7 @@ What differs from a local run:
 
 - **The index is temporary and per server instance.** Activity is rebuilt from the RPC's event history, but the solvency history only covers the minutes since that instance started. Durable history needs a hosted database.
 - **A serverless instance is frozen between requests.** The demo series upkeep is registered with Next's `after()`, and a read past its ttl waits for the chain instead of being served stale.
+- **The demo leaves a series behind every ten minutes.** Each instance reads the ones that have run out straight from the ledger, 200 to a request, and asks the contract only about the rest.
 - **Several instances can try to roll the demo series at once.** They share one relayer account, so most lose and try again a minute later, but two can each open a series. The demo then runs on the newest one that has asks, and an empty one is left to decay.
 
 ## Repository layout

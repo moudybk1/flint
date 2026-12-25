@@ -378,7 +378,20 @@ export type SeriesState = {
   total_exercised: bigint;
   epoch: number;
   scale: number;
+  collateral_nominal: bigint;
+  proceeds_nominal: bigint;
+  yield_unpaid: bigint;
+  liquid_collateral: bigint;
+  liquid_proceeds: bigint;
+  adapter_shares: bigint;
+  collateral_factor: bigint;
+  proceeds_factor: bigint;
+  collateral_haircut: AssetHaircut;
+  proceeds_haircut: AssetHaircut;
 };
+
+/** What issuer clawbacks have left of the market's holdings of an asset. */
+export type AssetHaircut = { factor: bigint; epoch: number };
 
 export type SolvencyReport = {
   status: number;
@@ -438,10 +451,35 @@ export type AccountView = {
 
 const { market, book, oracleGuard } = CONTRACTS;
 
+/** What one request for ledger entries may name. */
+const KEYS_PER_READ = 200;
+/** What the market stored under each of `keys`, 200 to a request where a simulation reads one. Archived entries are found too. */
+async function stored<T>(keys: xdr.ScVal[]): Promise<(T | undefined)[]> {
+  const wanted = keys.map((key) => entry(market, key));
+  const pages = Array.from({ length: Math.ceil(keys.length / KEYS_PER_READ) }, (_, i) => server.getLedgerEntries(...wanted.slice(i * KEYS_PER_READ, (i + 1) * KEYS_PER_READ)));
+  const found = new Map((await Promise.all(pages)).flatMap((page) => page.entries).map((e) => [e.key.toXdr("base64"), e.val]));
+  return wanted.map((key) => {
+    const data = found.get(key.toXdr("base64"));
+    return data?.type === "contractData" ? (scValToNative(data.contractData.val) as T) : undefined;
+  });
+}
+const positionKey = (kind: "LongPos" | "ShortPos", id: number, address: string) => xdr.ScVal.scvVec([arg.symbol(kind), arg.u64(id), arg.address(address)]);
+
 export const flint = {
   seriesCount: async () => Number((await read<{ next_series_id: bigint }>(market, "get_config")).next_series_id) - 1,
   series: (id: number) => read<SeriesState>(market, "get_series", arg.u64(id)),
   audit: (id: number) => read<SolvencyReport>(market, "get_solvency_audit", arg.u64(id)),
+  /** Every series as it was last written: without the decay, yield and clawbacks since, which `series` works in. */
+  storedSeries: (count: number) => stored<SeriesState>(Array.from({ length: count }, (_, i) => xdr.ScVal.scvVec([arg.symbol("Series"), arg.u64(i + 1)]))),
+  haircuts: async (assets: string[]) => {
+    const found = await stored<AssetHaircut>(assets.map((a) => xdr.ScVal.scvVec([arg.symbol("Haircut"), arg.address(a)])));
+    return new Map(assets.map((a, i) => [a, found[i] ?? { factor: 10n ** 18n, epoch: 0 }]));
+  },
+  /** Which of these series an address has ever held or written, and not closed for good. */
+  heldAmong: async (address: string, ids: number[]) => {
+    const [long, short] = await Promise.all((["LongPos", "ShortPos"] as const).map((kind) => stored(ids.map((id) => positionKey(kind, id, address)))));
+    return new Set(ids.filter((_, i) => long[i] !== undefined || short[i] !== undefined));
+  },
   /**
    * The open asks of a series, cheapest first. The book remembers what was listed, but an ask can only deliver what
    * its seller still holds, and exercising spends listed options too. So each is cut to what is left to back it.
@@ -450,12 +488,8 @@ export const flint = {
     const asks = await read<AskView[]>(book, "get_orders", arg.u64(id));
     if (!asks.length) return asks;
     const sellers = [...new Set(asks.map((a) => a.order.seller))];
-    const keys = sellers.map((s) => entry(market, xdr.ScVal.scvVec([arg.symbol("LongPos"), arg.u64(id), arg.address(s)])));
-    const found = new Map((await server.getLedgerEntries(...keys)).entries.map((e) => [e.key.toXdr("base64"), e.val]));
-    const held = new Map(sellers.map((s, i) => {
-      const data = found.get(keys[i].toXdr("base64"));
-      return [s, data?.type === "contractData" ? (scValToNative(data.contractData.val) as bigint) : 0n];
-    }));
+    const long = await stored<bigint>(sellers.map((s) => positionKey("LongPos", id, s)));
+    const held = new Map(sellers.map((s, i) => [s, long[i] ?? 0n]));
     return asks
       .sort((a, b) => Number(a.order.price_per_active_unit - b.order.price_per_active_unit) || Number(a.order.order_id - b.order.order_id))
       .map((a) => {

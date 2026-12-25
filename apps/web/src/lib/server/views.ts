@@ -2,10 +2,10 @@
 // handful of RPC simulations rather than one per component.
 import { StrKey } from "@stellar/stellar-sdk";
 
-import { halfLifeLabel } from "../decay-math.ts";
+import { halfLifeLabel, SCALE } from "../decay-math.ts";
 import { CONTRACTS, token } from "../deployment.ts";
 import { toNumber } from "../format.ts";
-import { flint, server, type AskView, type GuardReport, type SeriesState, type SolvencyReport } from "../stellar.ts";
+import { flint, server, type AskView, type AssetHaircut, type GuardReport, type SeriesState, type SolvencyReport } from "../stellar.ts";
 import type {
   AskRow, GuardAsset, GuardView, OracleStatus, OrderbookView, PortfolioView, Position, SeriesStatus, SeriesView, SolvencyView,
 } from "../types.ts";
@@ -90,6 +90,10 @@ const restamp = <T extends { asOf: number }>(v: T): T => ({ ...v, ...stamp(v.asO
 // --- Series -----------------------------------------------------------------
 
 type Loaded = { state: SeriesState; audit: SolvencyReport; asks: AskView[]; retired: boolean };
+/** What the list shows of a series: the full audit is only read for one that is looked at. */
+type Listed = Omit<Loaded, "audit"> & {
+  audit: Pick<SolvencyReport, "vault_balance" | "active_long_claims" | "unclaimed_short_collateral" | "collateral_factor" | "solvency_ratio_ppm" | "is_solvent">;
+};
 const deadIds = new Set<number>();
 
 function loadSeries(id: number): Promise<Loaded> {
@@ -101,6 +105,43 @@ function loadSeries(id: number): Promise<Loaded> {
     return { state, audit, asks, retired: isRetired(halfLife, age) };
   });
 }
+
+/**
+ * The series that have run out, from one bulk read. The demo leaves one behind every ten minutes, so a server that
+ * asked the contract about each, with three simulations, took longer to start with every day the app was used.
+ *
+ * Past 40 half-lives the 12 decimals of the decay factor are exactly zero: nothing is live, and all collateral that
+ * is left waits for its writers. That needs no arithmetic. A series a clawback, a loss or a yield adapter has touched
+ * does, and is left out, so the contract is asked about it.
+ */
+const spentSeries = (count: number) =>
+  cached("spent", RETIRED_TTL, async () => {
+    const now = Date.now() / 1000;
+    const old = (await flint.storedSeries(count)).filter((s) => s !== undefined).filter((s) => now - Number(s.created_ts) > 40 * Number(s.config.half_life_sec));
+    const haircuts = await flint.haircuts([...new Set(old.flatMap((s) => [s.config.base_asset, s.config.quote_asset]))]);
+    const uncut = (asset: string, seen: AssetHaircut) => haircuts.get(asset)!.factor === seen.factor && haircuts.get(asset)!.epoch === seen.epoch;
+    const spent = new Map<number, Listed>();
+    for (const s of old) {
+      const { is_call, base_asset, quote_asset, series_id } = s.config;
+      const [collateral, proceeds] = is_call ? [base_asset, quote_asset] : [quote_asset, base_asset];
+      const whole = s.adapter_shares === 0n && s.yield_unpaid === 0n && s.collateral_factor === SCALE && s.proceeds_factor === SCALE
+        && uncut(collateral, s.collateral_haircut) && uncut(proceeds, s.proceeds_haircut)
+        && s.liquid_collateral >= s.collateral_nominal && s.liquid_proceeds >= s.proceeds_nominal;
+      if (!whole) continue;
+      const id = Number(series_id);
+      deadIds.add(id);
+      spent.set(id, {
+        state: { ...s, decay_factor: 0n },
+        audit: {
+          vault_balance: s.liquid_collateral, active_long_claims: 0n, unclaimed_short_collateral: s.collateral_nominal,
+          collateral_factor: SCALE, solvency_ratio_ppm: 1_000_000n, is_solvent: true,
+        },
+        asks: [],
+        retired: isRetired(Number(s.config.half_life_sec), now - Number(s.created_ts)),
+      });
+    }
+    return spent;
+  });
 
 function strikeLabel(strike: number) {
   return strike >= 10 ? String(Math.round(strike * 100) / 100) : strike.toFixed(2);
@@ -127,7 +168,7 @@ function askRows(asks: AskView[], now: number, empty = false): AskRow[] {
     .sort((a, b) => a.price - b.price || Number(a.orderId) - Number(b.orderId));
 }
 
-function shapeSeries({ state, audit, asks, retired }: Loaded, guard: GuardView | null): SeriesView {
+function shapeSeries({ state, audit, asks, retired }: Listed, guard: GuardView | null): SeriesView {
   const { config } = state;
   const base = token(config.base_asset);
   const quote = token(config.quote_asset);
@@ -181,8 +222,17 @@ export const isStocked = (asks: AskRow[]) => asks.some((a) => a.seller === relay
 export async function listSeries(): Promise<SeriesView[]> {
   const count = await cached("series:count", LIVE_TTL, flint.seriesCount);
   const guard = await getGuard().catch(() => null);
-  // Each series is three simulations.
-  const loaded = await inBatches(Array.from({ length: count }, (_, i) => i + 1), RPC_BURST / 3, loadSeries);
+  const ids = Array.from({ length: count }, (_, i) => i + 1);
+  const spent = await spentSeries(count);
+  // Each of the others is three simulations.
+  const live = await inBatches(ids.filter((id) => !spent.has(id)), RPC_BURST / 3, loadSeries);
+  // A stored entry is as current as the reads beside it.
+  const asOf = live.reduce((last, l) => (l.state.last_update_ts > last ? l.state.last_update_ts : last), 0n) || BigInt(Math.floor(Date.now() / 1000));
+  const rest = live.values();
+  const loaded = ids.map((id): Listed => {
+    const old = spent.get(id);
+    return old ? { ...old, state: { ...old.state, last_update_ts: asOf } } : rest.next().value!;
+  });
   const all = loaded.map((l) => shapeSeries(l, guard));
   // One of the relayer's. Anyone can open a five-minute series, at any strike, and nobody would stock it.
   // Two server instances can open one each at the same moment, so the newest with asks goes before a newer empty one.
@@ -305,14 +355,18 @@ export function getPortfolio(address: string): Promise<PortfolioView> {
   return cached(`portfolio:${address}`, 3_000, async () => {
     const all = await listSeries();
     const tokens = [CONTRACTS.tJQQQ, CONTRACTS.tUSDC, CONTRACTS.XLM, CONTRACTS.tSAFO].map(token);
+    const dead = all.filter((s) => deadIds.has(s.id)).map((s) => s.id);
     const [xlm, balances, accounts] = await Promise.all([
       flint.spendableXlm(address).catch(() => null),
       Promise.all(tokens.map((t) => flint.balance(t.id, address))),
-      inBatches(all, RPC_BURST, (s) => cached(`account:${address}:${s.id}`, deadIds.has(s.id) ? 60_000 : 3_000, () => flint.account(address, s.id))),
+      // Of the many dead series, only those with a position are worth a simulation each.
+      cached(`held:${address}`, 60_000, () => flint.heldAmong(address, dead)).then((held) =>
+        inBatches(all.filter((s) => !deadIds.has(s.id) || held.has(s.id)), RPC_BURST, async (s) => ({
+          s, a: await cached(`account:${address}:${s.id}`, deadIds.has(s.id) ? 60_000 : 3_000, () => flint.account(address, s.id)),
+        }))),
     ]);
     const positions: Position[] = [];
-    accounts.forEach((a, i) => {
-      const s = all[i];
+    accounts.forEach(({ s, a }) => {
       const empty = a.active_long === 0n && a.short_units === 0n && a.claimable.collateral === 0n
         && a.claimable.proceeds === 0n && a.claimable.yield_amount === 0n;
       if (empty) return;
@@ -358,7 +412,7 @@ export function getPortfolio(address: string): Promise<PortfolioView> {
 /** Drops cached reads after a transaction so the next poll shows its effect. */
 export function invalidate() {
   // Dead series are kept: nothing about them changes, and re-reading every one after each transaction floods the RPC.
-  for (const key of cache.keys()) if (!key.startsWith("guard") && !deadIds.has(Number(key.split(":")[1]))) cache.delete(key);
+  for (const key of cache.keys()) if (!key.startsWith("guard") && key !== "spent" && !deadIds.has(Number(key.split(":")[1]))) cache.delete(key);
 }
 
 let lastFresh = 0;
